@@ -53,8 +53,7 @@ const PlannerCore = (function createPlannerCore(){
   return months%(12*r.interval)===0&&d.slice(5)===t.date.slice(5);
  }
  function occurrence(t,d){
-  if(!matches(t,d))return null;
-  const override=t.repeat?t.overrides[d]:undefined;if(override===null)return null;
+  const override=t.repeat?t.overrides[d]:undefined;if(override===null||!matches(t,d)&&override===undefined)return null;
   return {...t,date:d,done:t.repeat?false:t.done,subtasks:t.repeat?t.subtasks.map(x=>({...x,done:false})):t.subtasks,...override,_origin:t.id,_slot:d};
  }
  function onDate(s,d){
@@ -74,7 +73,8 @@ const PlannerCore = (function createPlannerCore(){
   if(scope==='future'){
    const until=shift(o._slot,-1), before={},after={};
    for(const [d,v] of Object.entries(t.overrides))(d<o._slot?before:after)[d]=v;
-   const replacement={...t,...patch,id:uid(),date:patch.date??o._slot,done:false,overrides:after};
+   const replacement={...t,...patch,id:uid(),date:Object.hasOwn(patch,'date')?patch.date:o._slot,done:false,overrides:after};
+   if(!replacement.repeat){replacement.overrides={};for(const [slot,v] of Object.entries(after)){if(v!==null&&slot!==o._slot)s.tasks.push({...strip(occurrence(t,slot)),...v,id:uid(),repeat:null,overrides:{}});}}
    const old={...t,repeat:{...t.repeat,until},overrides:before};
    s.tasks=s.tasks.flatMap(x=>x.id===t.id?(o._slot===t.date?[replacement]:[old,replacement]):[x]);return s;
   }
