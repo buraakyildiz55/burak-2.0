@@ -99,7 +99,7 @@ const PlannerCore = (function createPlannerCore(){
  function applyTemplate(s,t,d,{automatic=false}={}){
   const key=t.id+'@'+d;if(Object.hasOwn(s.templateRuns,key))return s;
   if(automatic&&(d<t.start||!t.days.includes(weekday(d))))return s;
-  for(const item of t.tasks)s.tasks.push({...item,id:uid(),date:d,done:false,repeat:null,overrides:{},templateId:t.id,subtasks:item.subtasks.map(x=>({...x,id:uid(),done:false}))});
+  for(const item of t.tasks)s.tasks.push({...item,id:uid(),date:d,done:false,repeat:null,overrides:{},templateId:t.id,automaticTemplate:automatic,subtasks:item.subtasks.map(x=>({...x,id:uid(),done:false}))});
   s.templateRuns[key]=true;return s;
  }
  function reconcile(s,today,visible=today){
@@ -108,10 +108,11 @@ const PlannerCore = (function createPlannerCore(){
   for(const t of s.templates){for(let d=start;d<=today;d=shift(d,1))applyTemplate(s,t,d,{automatic:true});if(visible>today)applyTemplate(s,t,visible,{automatic:true});}
   if(s.overdueMode==='auto'){
    // Move individual unfinished tasks once; preserve series history for explicit handling.
-   for(const t of s.tasks)if(!t.repeat&&!t.templateId&&t.date&&t.date<today&&!t.done){t.originalDate=t.originalDate??t.date;t.date=today;}
+   for(const t of s.tasks)if(!t.repeat&&!t.automaticTemplate&&t.date&&t.date<today&&!t.done){t.originalDate=t.originalDate??t.date;t.date=today;}
   }
   s.lastReconcile=today;return s;
  }
+ function plannedCount(s,d,today){return onDate(s,d).length+(d>=today?s.templates.filter(t=>d>=t.start&&t.days.includes(weekday(d))&&!Object.hasOwn(s.templateRuns,t.id+'@'+d)).reduce((n,t)=>n+t.tasks.length,0):0);}
  function overdue(s,today,window=90){
   const out=s.tasks.filter(t=>!t.repeat&&t.date&&t.date<today&&!t.done).map(t=>({...t,_origin:t.id,_slot:t.date}));
   for(let d=shift(today,-window);d<today;d=shift(d,1))for(const o of onDate(s,d))if(o.repeat&&!o.done)out.push(o);
@@ -124,5 +125,5 @@ const PlannerCore = (function createPlannerCore(){
   }
   if(cursor<end)out.push({start:cursor,end});return out;
  }
- return {initial,migrate,normalizeTask,dateKey,validDate,shift,weekday,monday,minutes,clock,uid,onDate,inbox,change,remove,applyTemplate,reconcile,overdue,gaps,matches,occurrence};
+ return {initial,migrate,normalizeTask,dateKey,validDate,shift,weekday,monday,minutes,clock,uid,onDate,inbox,change,remove,applyTemplate,reconcile,plannedCount,overdue,gaps,matches,occurrence};
 })();
