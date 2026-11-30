@@ -28,7 +28,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'de-DE'});
   const p=await context.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
-  const waitText=async text=>p.getByText(text,{exact:true}).first().waitFor();
+  const waitText=async text=>p.locator('#main').getByText(text,{exact:true}).first().waitFor();
   await p.goto(url);await waitText('Mein Tag');
   await p.getByRole('button',{name:'+ Aufgabe',exact:true}).click();
   await p.locator('[name=title]').fill('Alte Aufgabe');
@@ -62,8 +62,8 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('[name=categoryId]').selectOption('study');
   await p.locator('[name=subtasks]').fill('Teil 1\nTeil 2');await p.locator('[name=reminders]').fill('10');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Neue Aufgabe');
-  await p.getByText('Neue Aufgabe',{exact:true}).click();await p.locator('[name=subdone]').first().check();
-  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.getByText(/1\/2/).first().waitFor();
+  await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).click();await p.locator('[name=subdone]').first().check();
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).getByText(/1\/2/).waitFor();
   await p.locator('.p-tools [data-p=month]').click();assert.equal(await p.locator('.p-month-grid button').count(),42);
   await p.locator('.p-tools [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
