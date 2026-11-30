@@ -31,7 +31,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json
    await page.locator('#time').fill('07:00');
    await page.locator('#duration').fill('45');
    await page.locator('#editor button[type=submit]').click();
-   await page.getByText('QA Altaufgabe',{exact:true}).waitFor();
+   await page.locator('.task-name').filter({hasText:'QA Altaufgabe'}).waitFor();
    await page.locator('[data-action=toggle]').click();
    await page.locator('[data-page=goals]').click();
    await page.locator('[data-action=add-note]').click();
