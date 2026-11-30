@@ -35,12 +35,12 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('[name=time]').fill('08:00');
   await p.locator('[name=duration]').fill('45');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();
-  await waitText('Alte Aufgabe');
+  await p.locator('.task-name').filter({hasText:'Alte Aufgabe'}).waitFor();
   await p.getByRole('button',{name:'Erledigen',exact:true}).click();await p.locator('.task.done').waitFor();
   await p.locator('nav button[data-page=goals]').click();
   await p.getByRole('button',{name:'+ Notiz',exact:true}).click();
   await p.locator('[name=title]').fill('Alte Notiz');await p.locator('[name=body]').fill('Notizinhalt');
-  await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Alte Notiz');
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.getByRole('heading',{name:'Alte Notiz',exact:true}).waitFor();
   await p.locator('#settings').click();await p.locator('#theme').selectOption('light');
   await p.waitForFunction(()=>document.documentElement.dataset.theme==='light');
   await p.evaluate(()=>navigator.serviceWorker.ready);
