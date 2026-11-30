@@ -8,8 +8,15 @@ let state=initial(), db, page='today', selected=day(), editorAction=null, toastT
 const tabs=[['today','Heute','<path d="M3 11 12 3l9 8v10h-6v-7H9v7H3z"/>'],['plan','Planung','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>'],['islam','Islam','<path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/><path d="M17 3v6m-3-3h6"/>'],['money','Finanzen','<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M21 11h-6v5h6M3 8l13-5"/>'],['goals','Ziele','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],['work','Beruf','<path d="m2 9 10-5 10 5-10 5zM6 11v6l6 3 6-3v-6m4-2v7"/>']];
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('burak2',1);r.onupgradeneeded=()=>r.result.createObjectStore('app');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function read(){return new Promise((resolve,reject)=>{const r=db.transaction('app').objectStore('app').get('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function write(next){return new Promise((resolve,reject)=>{const t=db.transaction('app','readwrite');t.objectStore('app').put(next,'state');t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);});}
-let queue=Promise.resolve();function commit(transform){const job=queue.then(async()=>{const next=PlannerCore.migrate(transform(structuredClone(state)));await write(next);state=next;render();});queue=job.catch(()=>{});return job.catch(e=>{toast('Speichern fehlgeschlagen.');throw e;});}
+// Read and write in the same transaction so two v0.3 windows cannot overwrite
+// each other's unrelated changes using an old in-memory snapshot.
+function writeTransform(transform){return new Promise((resolve,reject)=>{
+ const tx=db.transaction('app','readwrite'), store=tx.objectStore('app'), request=store.get('state');
+ let next, failure;
+ request.onsuccess=()=>{try{const current=request.result?validate(request.result):initial();next=PlannerCore.migrate(transform(structuredClone(current)));store.put(next,'state');}catch(e){failure=e;tx.abort();}};
+ tx.oncomplete=()=>resolve(next);tx.onabort=()=>reject(failure||tx.error||Error('Transaktion abgebrochen'));tx.onerror=()=>reject(failure||tx.error);
+});}
+let queue=Promise.resolve();function commit(transform){const job=queue.then(async()=>{state=await writeTransform(transform);render();});queue=job.catch(()=>{});return job.catch(e=>{toast('Speichern fehlgeschlagen.');throw e;});}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3500);}
 function formatDate(s){return new Date(s+'T12:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
 function render(){document.documentElement.dataset.theme=state.theme;nav.innerHTML=tabs.map(([key,title,svg])=>`<button data-page="${key}" class="${page===key?'active':''}" ${page===key?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${title}</button>`).join('');if(page==='today'||page==='plan')renderDay();else if(page==='goals')renderNotes();else if(page==='settings')renderSettings();else renderPlaceholder();}
@@ -55,6 +62,7 @@ async function checkUpdates(manual=false){
 async function applyUpdate(){
  if(updateApplying||modal.open)return;
  if(!updateReload&&!updateReg?.waiting)return;
+ if(!confirm('Vor dem Update alle anderen BURAK-2.0-Fenster schließen und ein Backup speichern. Update jetzt installieren?'))return;
  updateApplying=true;setUpdateStatus('Speichervorgänge werden abgeschlossen; Update wird aktiviert …');
  try{await queue; if(updateReload){location.reload();return;}const worker=updateReg.waiting;if(!worker){updateApplying=false;setUpdateStatus('Update wird bereits aktiviert. Bitte App erneut öffnen.');return;}worker.postMessage({type:'SKIP_WAITING'});setTimeout(()=>{if(updateApplying){updateApplying=false;setUpdateStatus('Aktivierung dauert länger. App schließen und erneut öffnen.');}},12000);}
  catch{updateApplying=false;setUpdateStatus('Update konnte nicht aktiviert werden. Bitte erneut versuchen.');}
@@ -66,4 +74,4 @@ async function setupUpdates(){
  try{updateReg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});updateReg.addEventListener('updatefound',()=>watchWorker(updateReg.installing));watchWorker(updateReg.installing);if(!inspectWaiting())setUpdateStatus('Update-Dienst bereit.');await checkUpdates();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdates();});window.addEventListener('online',()=>checkUpdates(true));}
  catch{setUpdateStatus('Update-Dienst konnte nicht eingerichtet werden.');}
 }
-document.addEventListener('DOMContentLoaded',async()=>{try{db=await openDB();const saved=await read();if(saved)state=validate(saved);render();PlannerUI.init();setupUpdates();}catch(e){main.textContent='Lokale Datenbank konnte nicht geladen werden. Öffne die App in Safari oder einem aktuellen Browser.';$('#settings').disabled=true;}});
+document.addEventListener('DOMContentLoaded',async()=>{try{db=await openDB();const saved=await read();if(saved)state=validate(saved);render();PlannerUI.init();setupUpdates();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!modal.open){queue.then(()=>read()).then(saved=>{if(saved&&!modal.open){state=validate(saved);render();}}).catch(()=>{});}});}catch(e){main.textContent='Lokale Datenbank konnte nicht geladen werden. Öffne die App in Safari oder einem aktuellen Browser.';$('#settings').disabled=true;}});
