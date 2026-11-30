@@ -1,0 +1,30 @@
+name: Planner QA (isolated)
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.event.pull_request.head.ref == 'release/v0.3.0' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Model regressions
+        run: node tests/planner.test.cjs
+      - name: Prepare isolated legacy version
+        run: git worktree add --detach "$RUNNER_TEMP/legacy" 760895ad90296b7ad05f5eb6621e4f3a5fd56814
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium webkit
+      - name: Test real browser migration and offline behavior
+        run: LEGACY_DIR="$RUNNER_TEMP/legacy" node tests/browser-smoke.cjs
