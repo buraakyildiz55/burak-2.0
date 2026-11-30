@@ -15,15 +15,15 @@ Islam, Finanzen, Ziele/Notizen und Beruf bleiben inhaltlich unverändert; Ernäh
 - `planner-core.js`: Datenmodell, Migration, Serienausnahmen, Vorlagen und freie Zeit.
 - `planner-ui.js`: Planung und Bedienung.
 - IndexedDB: Datenbank `burak2`, DB-Version 1, Store `app`, Schlüssel `state` unverändert.
-- Datenformat v2 ergänzt v1 um Felder; Migration beim Laden/Import, Schreibvalidierung vor atomarer IndexedDB-Transaktion. Altes v1-Backup importierbar; ein v2-Backup ist nicht für v0.2.0 geeignet.
+- Datenformat v2 ergänzt v1 um Felder; Migration beim Laden/Import, Schreibvalidierung in einer atomaren IndexedDB-Transaktion mit aktuellem Datenstand. Beim ersten Schreiben aus v1 wird zusätzlich die alte Version unter `pre-v0.3.0` lokal gesichert und kann in Einstellungen exportiert werden. Altes v1-Backup importierbar; ein v2-Backup ist nicht für v0.2.0 geeignet.
 - `sw.js`: versionierter Offline-Shell-Cache, kontrollierte Aktivierung; neue Skripte vollständig vorhalten. Keine IndexedDB-Löschung.
 - Keine privaten Beispieldaten, Backups oder Zugangsdaten ins öffentliche GitHub-Repository laden.
 
 ## Entwurfsentscheidungen und offene Prüfungen
 - Fehlende Monatstage (z. B. 31. Februar) werden übersprungen; Serienabschluss pro Termin, Ausnahmen lokal.
-- Überfällige Einzelaufgaben können automatisch auf heute verschoben werden. Serienvorkommen bleiben zur Vermeidung von Rückstau separat nachholbar (90 Tage in der Liste).
+- Überfällige Einzelaufgaben (auch manuell angewendete Vorlagen) können automatisch auf heute verschoben werden. Serienvorkommen und automatisch erzeugte Vorlagenaufgaben bleiben zur Vermeidung von Rückstau separat nachholbar (Serien: 90 Tage in der Liste).
 - Vorlagen werden bei geöffneter App materialisiert, rückwirkend bis 366 Tage und bei Navigation in zukünftige Tage. Keine Hintergrund-Ausführung bei geschlossener PWA. Pro Vorlage/Tag einmalige Anwendung; beim Speichern eines Tages als Vorlage ist dieser Ursprungstag bereits angewendet. Manuelle Anwendung warnt bei Überschneidungen; Zeitstrahl zeigt Konflikte.
-- Vorlagen aus bestehenden Tagen; der Vorlageneditor erlaubt Auswahl der enthaltenen Aufgaben, Name und Wochentage. Änderungen an einzelnen Aufgaben einer Vorlage derzeit über einen vorbereiteten Tag und erneutes Speichern.
+- Vorlagen aus bestehenden Tagen; der Vorlageneditor erlaubt Auswahl der enthaltenen Aufgaben, Name, Wochentage sowie Bearbeitung von Titel, Beginn und Dauer pro Vorlagenaufgabe. Weitere Aufgabendetails werden über einen vorbereiteten Tag und erneutes Speichern geändert. Wochen- und Monatsansicht zählen auch noch nicht materialisierte zukünftige automatische Vorlagen.
 - Drag & Drop über Ziehgriff auf Zeitblöcke/freie Zeit oder Wochentage, alternativ Editor. Zeitstrahl ist komprimiert, nicht streng proportional. Touch-Verhalten und visuelle Darstellung sind auf Safari/iPhone noch zu prüfen.
 - Lokale Erinnerungen als App-Hinweis nur bei aktiver App (30-Sekunden-Prüfung, 2-Minuten-Fälligkeitsfenster); keine zuverlässigen Hintergrundalarme. Apple-Übergabe ist manuell und noch nicht auf einem Gerät getestet.
 - Aktuelle Zeit und Überschneidungen werden lokal angezeigt. Tagesfortschritt zählt geplante Aufgaben des gewählten Tages, nicht den Übertrag eines Vortages.
@@ -38,4 +38,13 @@ Apple-Dokumentation: https://support.apple.com/en-euro/guide/shortcuts/apd624386
 2. Syntax, Datenmigration, alte Backups, Aufgaben/Serien, Vorlagen, Kalender und Randfälle prüfen.
 3. Separat im Browser testen (isolierte Testdaten): Installation, Offline-Neustart, Update von v0.2.0 mit Aufgaben/Notizen, Import/Export, Touch und Erinnerungen.
 4. Erst nach Nutzerfreigabe nach main mergen; danach iPhone-Praxistest und Übergabe an nächsten Projektchat.
-Keine Veröffentlichung ohne Freigabe. Version im app.js und Cache/Release in sw.js gemeinsam aktualisieren.
+Keine Veröffentlichung ohne Freigabe. Version im app.js und Cache/Release in sw.js gemeinsam aktualisieren. Vor dem Versionswechsel alle anderen App-Fenster schließen; v0.2 kennt das neue Datenformat nicht.
+
+## Qualitätskontrolle v0.3.0
+- 6 JavaScript-Dateien einschließlich beider Testdateien syntaktisch geprüft.
+- 42 Assertions aus `tests/planner.test.cjs` gegen die zurückgelesenen Branch-Dateien erfolgreich ausgeführt (JavaScript-Testumgebung mit Datei-/Assert-Adapter).
+- 13 zusätzliche simulierte UI-/Editor-Assertions erfolgreich: Kalender, Zeitstrahl, Mitternachtsübertrag, escaping, Editor, Einstellungen, Presets, Serie, Posteingang und Dauer.
+- 8 simulierte Speichertransaktions-Assertions erfolgreich: Erstmigration, v1-Sicherung, weitere Schreibvorgänge, ungültige Daten und Abbruch.
+- `tests/browser.test.cjs` und GitHub-Actions-Workflow `.github/workflows/planner-check.yml` hinzugefügt: geplanter echter Chromium-Test für Update von v0.2, Datenübernahme, Notizen, Aufgaben, Kalender, Posteingang und Offline-Neustart. Kein erfolgreicher Workflow-Lauf bestätigt; die Simulationen ersetzen keinen Browser- oder iPhone-Test.
+- Apple-Erinnerungen weiterhin manuelle Übergabe, keine automatische Synchronisierung; ohne Datum/Uhrzeit inaktiv. Native Einrichtung, Safari, Touch und Hintergrundverhalten bleiben zu prüfen.
+- Veröffentlichung weiterhin blockiert: Browser-Update/Offline-Test bestätigen, Nutzerbackup exportieren, Freigabe einholen, dann Merge; iPhone-Praxistest danach. Keine Änderungen an main.
