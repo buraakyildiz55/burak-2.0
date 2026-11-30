@@ -1,1 +1,30 @@
-const CACHE='burak2-shell-v0.1';const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('burak2-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith((async()=>{if(e.request.mode==='navigate'){try{return await fetch(e.request);}catch{return (await caches.match('./index.html'))||Response.error();}}return (await caches.match(e.request))||fetch(e.request);})());});
+'use strict';
+// Change CACHE and RELEASE for every published application release.
+const CACHE='burak2-shell-v0.2.0';
+const RELEASE={type:'RELEASE',version:'0.2.0',notes:'Update-Prüfung, manuelle Installation und verbesserter Offline-App-Cache.'};
+const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
+const shell=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ try{await cache.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));}
+ catch(error){await caches.delete(CACHE);throw error;}
+ // Do not skip waiting automatically: finish the current session first.
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith('burak2-shell-')&&k!==CACHE).map(k=>caches.delete(k)));
+ await self.clients.claim();
+})()));
+self.addEventListener('message',event=>{
+ if(event.data?.type==='GET_RELEASE')event.ports[0]?.postMessage(RELEASE);
+ if(event.data?.type==='SKIP_WAITING')event.waitUntil(self.skipWaiting());
+});
+self.addEventListener('fetch',event=>{
+ const req=event.request;const url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==self.location.origin)return;
+ if(!url.href.startsWith(self.registration.scope))return;
+ const canonical=new URL(url.href);canonical.search='';canonical.hash='';
+ if(req.mode==='navigate'&&(canonical.href===self.registration.scope||canonical.href===new URL('index.html',self.registration.scope).href)){
+  event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(new URL('index.html',self.registration.scope).href))||fetch(req);})());return;
+ }
+ if(shell.has(url.href))event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(req))||fetch(req);})());
+});
