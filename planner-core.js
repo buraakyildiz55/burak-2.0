@@ -88,6 +88,7 @@ const PlannerCore = (function createPlannerCore(){
   }
   if(patch.date===null){s.tasks.push({...strip(o),...patch,id:uid(),repeat:null,overrides:{}});t.overrides[o._slot]=null;return s;}
   const {repeat,overrides,id,...safe}=patch;
+  if(!occurrence(t,o._slot))return s;
   t.overrides[o._slot]={...(t.overrides[o._slot]??{}),...safe};return s;
  }
  function remove(s,o,scope='one'){
@@ -121,7 +122,7 @@ const PlannerCore = (function createPlannerCore(){
  function gaps(items,start=0,end=1440){
   let cursor=start;const out=[];
   for(const t of items.filter(x=>x.time).sort((a,b)=>a.time.localeCompare(b.time))){
-   const a=minutes(t.time),b=Math.min(end,a+(t.duration??0));if(a>=end)break;if(b<=start&&a<start)continue;if(a>cursor)out.push({start:cursor,end:a});cursor=Math.max(cursor,b,a);
+   const a=minutes(t.time),b=Math.min(end,a+(t.duration??1));if(a>=end)break;if(b<=start&&a<start)continue;if(a>cursor)out.push({start:cursor,end:a});cursor=Math.max(cursor,b,a);
   }
   if(cursor<end)out.push({start:cursor,end});return out;
  }
