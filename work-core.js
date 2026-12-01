@@ -42,8 +42,8 @@ const WorkCore=(()=>{
    if(e.session!==null){
     const s=e.session;
     need(obj(s)&&Array.isArray(s.ids)&&s.ids.length>0&&new Set(s.ids).size===s.ids.length&&s.ids.every(id=>e.items.some(i=>i.id===id&&quiz(i)))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length&&Array.isArray(s.results)&&s.results.length===s.index&&s.results.every((r,j)=>obj(r)&&r.id===s.ids[j]&&(typeof r.correct==='boolean'||r.correct===null)),'Ungültige Lerneinheit');
-    s.id??=uid();s.mode??='learn';s.draft??='';s.deadline??=null;
-    need(required(s.id)&&['learn','mock'].includes(s.mode)&&txt(s.draft,20000)&&(s.mode==='mock'?Number.isFinite(s.deadline):s.deadline===null),'Ungültiger Sitzungsentwurf');
+    s.id??=uid();s.mode??='learn';s.draft??='';s.steps??='';s.deadline??=null;
+    need(required(s.id)&&['learn','mock'].includes(s.mode)&&txt(s.draft,20000)&&txt(s.steps,20000)&&(s.mode==='mock'?Number.isFinite(s.deadline):s.deadline===null),'Ungültiger Sitzungsentwurf');
     if(s.mode==='mock')need(s.ids.every(id=>e.items.some(i=>i.id===id&&(objective(i)||i.kind==='question'))),'Ungültige Probeklausur');
     for(const r of s.results){
      const item=e.items.find(i=>i.id===r.id);r.max??=item.points;r.submitted??='';if(r.correct!==null)r.points??=r.correct?r.max:0;
@@ -78,37 +78,42 @@ const WorkCore=(()=>{
  function keepItem(w,id,itemId){const i=exam(w,id).items.find(x=>x.id===itemId);need(i,'Lerninhalt fehlt');if(!w.library.some(x=>x.origin===i.id))w.library.push({...i,id:uid(),origin:i.id,subject:exam(w,id).subject});migrate(w);}
  function transfer(w,id,itemId){const i=w.library.find(x=>x.id===itemId);need(i,'Bibliotheksinhalt fehlt');return addItem(w,id,i);}
  function start(w,id,weakOnly=false,mode='learn',level='all',minutes=30,at=Date.now()){
-  const e=exam(w,id);need(!['collect','prepare','archive'].includes(e.phase),'Zuerst Lernphase starten');need(['learn','mock'].includes(mode)&&(level==='all'||levels.includes(level)),'Ungültiger Lernmodus');
+  const e=exam(w,id);need(!['collect','prepare','archive'].includes(e.phase),'Zuerst Lernphase starten');need(['learn','mock'].includes(mode)&&(['all','adaptive'].includes(level)||levels.includes(level)),'Ungültiger Lernmodus');
   if(mode==='mock')need(Number.isInteger(minutes)&&minutes>=1&&minutes<=240,'Prüfungsdauer 1–240 Minuten');
-  const items=e.items.filter(x=>quiz(x)&&(mode!=='mock'||objective(x)||x.kind==='question')&&(level==='all'||x.level===level)&&(!weakOnly||!x.attempts||x.correct<x.attempts||x.last===false||x.due!==null&&x.due<=at));
+  const items=e.items.filter(x=>quiz(x)&&(mode!=='mock'||objective(x)||x.kind==='question')&&(['all','adaptive'].includes(level)||x.level===level)&&(!weakOnly||needsReview(x,at)));
   need(items.length,'Keine passenden Lernfragen');
-  items.sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1));
+  if(level==='adaptive'&&mode==='learn')items.sort((a,b)=>adaptiveScore(e,b,at)-adaptiveScore(e,a,at));else items.sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1));
+  if(level==='adaptive'&&mode==='learn'&&items.length>20)items.length=20;
   archiveSession(e);
-  e.session={id:uid(),ids:items.map(x=>x.id),index:0,results:[],mode,draft:'',deadline:mode==='mock'?at+minutes*60000:null};return e.session;
+  e.session={id:uid(),ids:items.map(x=>x.id),index:0,results:[],mode,draft:'',steps:'',deadline:mode==='mock'?at+minutes*60000:null};return e.session;
  }
  function grade(w,id,itemId,correct,submitted='',at=Date.now()){
   const e=exam(w,id),s=e.session;need(s&&s.ids[s.index]===itemId&&typeof correct==='boolean','Frage nicht mehr aktuell');const i=e.items.find(x=>x.id===itemId);need(i,'Frage fehlt');
   i.attempts++;if(correct)i.correct++;i.last=correct;i.streak=correct?Math.min(10000,i.streak+1):0;i.due=at+(correct?Math.min(30,2**Math.min(5,i.streak-1)):0)*86400000;
-  s.results.push({id:itemId,correct,submitted:String(submitted).slice(0,20000),points:correct?i.points:0,max:i.points});s.index++;s.draft='';migrate(w);
+  s.results.push({id:itemId,correct,submitted:String(submitted).slice(0,20000),points:correct?i.points:0,max:i.points});s.index++;s.draft='';s.steps='';migrate(w);
  }
  function evaluate(i,answer){
   if(i.kind==='choice'){const a=Array.isArray(answer)?answer:[];return a.length===i.keys.length&&new Set(a).size===a.length&&a.every(k=>i.keys.includes(k));}
   if(i.kind==='numeric'){const v=number(answer);return Number.isFinite(v)&&Math.abs(v-i.number)<=i.tolerance+Number.EPSILON*Math.max(1,Math.abs(i.number))*4;}
   return null;
  }
- function submit(w,id,itemId,answer,at=Date.now()){
+ function submit(w,id,itemId,answer,at=Date.now(),steps=''){
   const e=exam(w,id),s=e.session,i=e.items.find(x=>x.id===itemId);need(s&&i&&objective(i),'Keine automatische Bewertung verfügbar');
   if(s.deadline!==null&&at>=s.deadline){expire(w,id,at);return false;}
-  const result=evaluate(i,answer);grade(w,id,itemId,result,Array.isArray(answer)?JSON.stringify(answer):answer,at);return result;
+  const result=evaluate(i,answer);grade(w,id,itemId,result,Array.isArray(answer)?JSON.stringify(answer):String(answer)+(i.kind==='numeric'&&steps?'\nRechenweg: '+steps:''),at);return result;
  }
- function submitOpenMock(w,id,itemId,answer,at=Date.now(),ignoreDeadline=false){const e=exam(w,id),s=e.session,i=e.items.find(x=>x.id===itemId);need(s?.mode==='mock'&&s.ids[s.index]===itemId&&i?.kind==='question'&&txt(answer,20000),'Ungültige offene Prüfungsantwort');if(!ignoreDeadline&&at>=s.deadline){expire(w,id,at);return false;}s.results.push({id:itemId,correct:null,submitted:answer,points:null,max:i.points});s.index++;s.draft='';migrate(w);return true;}
+ function submitOpenMock(w,id,itemId,answer,at=Date.now(),ignoreDeadline=false){const e=exam(w,id),s=e.session,i=e.items.find(x=>x.id===itemId);need(s?.mode==='mock'&&s.ids[s.index]===itemId&&i?.kind==='question'&&txt(answer,20000),'Ungültige offene Prüfungsantwort');if(!ignoreDeadline&&at>=s.deadline){expire(w,id,at);return false;}s.results.push({id:itemId,correct:null,submitted:answer,points:null,max:i.points});s.index++;s.draft='';s.steps='';migrate(w);return true;}
  function reviewMock(w,id,itemId,points,at=Date.now()){const e=exam(w,id),s=e.session,r=s?.results.find(x=>x.id===itemId);need(s?.mode==='mock'&&s.index===s.ids.length&&r?.correct===null&&Number.isInteger(points)&&points>=0&&points<=r.max,'Ungültige Teilpunktbewertung');const i=e.items.find(x=>x.id===itemId),correct=points===r.max;i.attempts++;if(correct)i.correct++;i.last=correct;i.streak=correct?Math.min(10000,i.streak+1):0;i.due=at+(correct?Math.min(30,2**Math.min(5,i.streak-1)):0)*86400000;r.points=points;r.correct=correct;migrate(w);}
- function expire(w,id,at=Date.now()){const e=exam(w,id),s=e.session;if(!s||s.index>=s.ids.length||s.deadline===null||at<s.deadline)return false;const current=e.items.find(x=>x.id===s.ids[s.index]);if(s.draft.trim()){if(current.kind==='question')submitOpenMock(w,id,current.id,s.draft,at,true);else{let a=s.draft;if(current.kind==='choice'){try{a=JSON.parse(a);}catch{a=[];}}grade(w,id,current.id,evaluate(current,a)===true,s.draft,at);}}while(s.index<s.ids.length)grade(w,id,s.ids[s.index],false,'Zeit abgelaufen',at);return true;}
+ function expire(w,id,at=Date.now()){const e=exam(w,id),s=e.session;if(!s||s.index>=s.ids.length||s.deadline===null||at<s.deadline)return false;const current=e.items.find(x=>x.id===s.ids[s.index]);if(s.draft.trim()){if(current.kind==='question')submitOpenMock(w,id,current.id,s.draft,at,true);else{let a=s.draft;if(current.kind==='choice'){try{a=JSON.parse(a);}catch{a=[];}}grade(w,id,current.id,evaluate(current,a)===true,s.draft+(s.steps?'\nRechenweg: '+s.steps:''),at);}}while(s.index<s.ids.length)grade(w,id,s.ids[s.index],false,'Zeit abgelaufen',at);return true;}
  function draft(w,id,sessionId,itemId,value){const s=exam(w,id).session;if(s?.id===sessionId&&s.ids[s.index]===itemId){need(txt(value,20000),'Antwort zu lang');s.draft=value;}}
+ function draftSteps(w,id,sessionId,itemId,value){const s=exam(w,id).session;if(s?.id===sessionId&&s.ids[s.index]===itemId){need(txt(value,20000),'Rechenweg zu lang');s.steps=value;}}
+ function needsReview(i,at=Date.now()){return !i.attempts||i.last===false||i.due===null||i.due<=at||i.correct/i.attempts<0.7&&i.streak<2;}
+ function adaptiveScore(e,i,at=Date.now()){const peers=e.items.filter(x=>quiz(x)&&x.topic===i.topic&&x.attempts),attempts=peers.reduce((n,x)=>n+x.attempts,0),correct=peers.reduce((n,x)=>n+x.correct,0),accuracy=attempts?correct/attempts:0;const target=accuracy>=0.85&&attempts>=3?2:accuracy>=0.55?1:0;return (needsReview(i,at)?100:0)+(i.last===false?40:0)+(e.priorityTopics.includes(i.topic)?12:0)+(i.due!==null&&i.due<=at?15:0)+(i.attempts?0:8)-Math.abs(levels.indexOf(i.level)-target)*5;}
+ function reviewCount(e,at=Date.now()){return e.items.filter(i=>quiz(i)&&needsReview(i,at)).length;}
  function stats(e){const items=e.items.filter(quiz),attempts=items.reduce((s,i)=>s+i.attempts,0),correct=items.reduce((s,i)=>s+i.correct,0);return {total:items.length,seen:items.filter(i=>i.attempts).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):null};}
  function score(e){const s=e.session;if(!s)return null;const max=s.ids.reduce((n,id,j)=>n+(s.results[j]?.max??e.items.find(i=>i.id===id).points),0),points=s.results.reduce((n,r)=>n+(r.points??0),0),pending=s.results.filter(r=>r.correct===null).length;return {points,max,percent:max?Math.round(points/max*100):0,pending};}
  function archiveSession(e){const s=e.session;if(!s?.results.length||e.history.some(h=>h.id===s.id))return;const sc=score(e);if(e.history.length>=2000)throw Error('Lernverlaufsgrenze erreicht');e.history.push({id:s.id,mode:s.mode,date:now(),points:sc.points,max:sc.max,answered:s.results.length,total:s.ids.length,complete:s.index===s.ids.length&&!sc.pending});}
- function topics(e){return [...new Set([...e.topics,...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>!i.attempts||i.last===false||i.correct<i.attempts);return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length,priority:e.priorityTopics.includes(t)};});}
+ function topics(e){return [...new Set([...e.topics,...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>needsReview(i));return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length,priority:e.priorityTopics.includes(t)};});}
  function makePlan(w,id,today,minutes){
   const e=exam(w,id);need(validDate(today)&&Number.isInteger(minutes)&&minutes>=5&&minutes<=720,'Ungültige Lernzeit');need(today<=e.date,'Prüfungsdatum liegt in der Vergangenheit');
   const days=Math.min(60,Math.max(1,Math.round((Date.parse(e.date)-Date.parse(today))/86400000))),items=topics(e).sort((a,b)=>Number(b.priority)-Number(a.priority)||Number(b.missing)-Number(a.missing)||b.weak-a.weak);need(items.length,'Zuerst Prüfungsthemen oder Lerninhalte eintragen');
@@ -145,6 +150,6 @@ const WorkCore=(()=>{
  function offlineSearch(w,id,q){const tokens=normalize(q).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=3&&!['der','die','das','und','was','wie','ist','sind','eine','einer','einem','den','dem','des','mit','für','mir','ich','von','bitte','kann'].includes(t));if(!tokens.length)return [];const items=id?exam(w,id).items:w.exams.flatMap(e=>e.items).concat(w.library);return items.map(i=>({i,n:tokens.reduce((n,t)=>n+(normalize(i.title+' '+i.topic).includes(t)?3:0)+(normalize(i.body+' '+i.answer).includes(t)?1:0),0)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n).slice(0,5).map(x=>x.i);}
  function clearChat(w,id){if(id)exam(w,id).chat=[];else w.chat=[];}
  function search(w,q){const term=q.trim().toLocaleLowerCase('de');if(!term)return [];return [...w.exams.flatMap(e=>e.items.map(i=>({...i,examId:e.id,subject:e.subject}))),...w.library.map(i=>({...i,examId:null}))].filter(i=>[i.title,i.body,i.answer,i.topic,i.subject,i.source].some(x=>String(x||'').toLocaleLowerCase('de').includes(term)));}
- return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,transfer,start,grade,submit,expire,draft,evaluate,number,stats,score,topics,makePlan,togglePlan,importPack,restoreExam,search,chat,grants,submitOpenMock,reviewMock,conflicts,offlineSearch,clearChat};
+ return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,transfer,start,grade,submit,expire,draft,evaluate,number,stats,score,topics,makePlan,togglePlan,importPack,restoreExam,search,chat,grants,submitOpenMock,reviewMock,conflicts,offlineSearch,clearChat,draftSteps,reviewCount,adaptiveScore};
 })();
 if(typeof module!=='undefined')module.exports=WorkCore;

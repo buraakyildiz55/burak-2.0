@@ -6,6 +6,7 @@ const WorkFiles=(()=>{
  const cleanName=n=>String(n||'').replace(/[\\/\u0000-\u001f\u007f]/g,'_').trim().slice(0,240);
  const ext=n=>n.split('.').pop().toLowerCase();
  const type=n=>types[ext(n)]||'';
+ const group=mime=>mime.startsWith('image/')?'Fotos und Bilder':mime==='application/pdf'?'PDF-Dokumente':mime.startsWith('text/')?'Textdateien':'Office-Dokumente';
  const total=rows=>rows.reduce((s,r)=>s+r.blob.size,0);
  const examFiles=(rows,id)=>rows.filter(r=>r.refs.some(x=>x.examId===id));
  const label=(rows,id)=>rows.reduce((s,r)=>s+(r.refs.some(x=>x.examId===id)?r.blob.size:0),0);
@@ -16,6 +17,7 @@ const WorkFiles=(()=>{
   for(const r of rows){
    need(r&&typeof r.hash==='string'&&/^[a-f0-9]{64}$/.test(r.hash)&&!hashes.has(r.hash),'Ungültige oder doppelte Datei-ID');hashes.add(r.hash);
    need(r.blob instanceof Blob&&r.blob.size>0&&r.blob.size<=MAX_FILE&&Object.values(types).includes(r.blob.type),'Ungültige Dateidaten');
+   if(r.quality!==undefined)need(r.quality&&typeof r.quality.warning==='string'&&r.quality.warning.length<=500,'Ungültiger Dateihinweis');
    need(Array.isArray(r.refs)&&r.refs.length>0&&r.refs.length<=2000,'Ungültige Dateiverknüpfung');const seen=new Set();
    for(const a of r.refs){need(a&&allowed.has(a.examId)&&!seen.has(a.examId)&&typeof a.name==='string'&&a.name===cleanName(a.name)&&!!type(a.name)&&type(a.name)===r.blob.type,'Ungültige Dateiverknüpfung');seen.add(a.examId);}
   }
@@ -36,14 +38,18 @@ const WorkFiles=(()=>{
     if(out&&out.type===mime&&out.size>0&&out.size<blob.size){blob=out;compressed=true;}
    }}catch{}finally{bitmap?.close();}
   }
-  return {hash:await hash(blob),blob,name,compressed};
+  let quality;
+  if(['image/jpeg','image/png','image/webp','image/gif'].includes(mime)&&typeof createImageBitmap==='function'){
+   let picture;try{picture=await createImageBitmap(blob);if(Math.min(picture.width,picture.height)<500)quality={warning:'Geringe Bildauflösung – Text oder Zeichnung möglicherweise schwer lesbar.'};}catch{quality={warning:'Bild konnte nicht lokal dekodiert werden. Bitte Original überprüfen.'};}finally{picture?.close();}
+  }
+  return {hash:await hash(blob),blob,name,compressed,...(quality?{quality}:{})};
  }
  function add(rows,examIds,id,entries){
   need(examIds.includes(id),'Prüfung nicht gefunden');let added=0,duplicates=0,linked=0;
   for(const item of entries){
    let r=rows.find(x=>x.hash===item.hash);
    if(r){need(r.blob.type===item.blob.type,'Identische Datei mit abweichendem Dateityp');if(r.refs.some(x=>x.examId===id)){duplicates++;continue;}r.refs.push({examId:id,name:item.name});linked++;}
-   else{rows.push({hash:item.hash,blob:item.blob,refs:[{examId:id,name:item.name}]});added++;}
+   else{rows.push({hash:item.hash,blob:item.blob,refs:[{examId:id,name:item.name}],...(item.quality?{quality:item.quality}:{})});added++;}
   }
   valid(rows,examIds);return {added,duplicates,linked};
  }
@@ -55,14 +61,14 @@ const WorkFiles=(()=>{
  }
  function rename(rows,id,h,name){const r=rows.find(x=>x.hash===h),a=r?.refs.find(x=>x.examId===id);need(a,'Datei nicht gefunden');name=cleanName(name);need(type(name)===r.blob.type,'Dateiendung muss erhalten bleiben');a.name=name;}
  function encode(blob){return blob.arrayBuffer().then(buf=>{const bytes=new Uint8Array(buf);let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);});}
- async function pack(rows){const out=[];for(const r of rows)out.push({hash:r.hash,type:r.blob.type,refs:r.refs,data:await encode(r.blob)});return out;}
+ async function pack(rows){const out=[];for(const r of rows)out.push({hash:r.hash,type:r.blob.type,refs:r.refs,data:await encode(r.blob),...(r.quality?{quality:r.quality}:{})});return out;}
  async function unpack(raw,examIds){
   need(Array.isArray(raw)&&raw.length<=2000,'Ungültige Dateisicherung');const rows=[];let size=0;
   for(const r of raw){
    need(r&&typeof r.data==='string'&&r.data.length<=Math.ceil(MAX_FILE/3)*4&&typeof r.type==='string'&&Object.values(types).includes(r.type),'Ungültige Dateisicherung');
    const binary=atob(r.data);size+=binary.length;need(size<=MAX_TOTAL,'Dateisicherung zu groß');
    const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:r.type});
-   need(await hash(blob)===r.hash,'Datei-Prüfsumme fehlerhaft');rows.push({hash:r.hash,blob,refs:r.refs});
+   need(await hash(blob)===r.hash,'Datei-Prüfsumme fehlerhaft');rows.push({hash:r.hash,blob,refs:r.refs,...(r.quality?{quality:r.quality}:{})});
   }
   return valid(rows,examIds);
  }
@@ -77,6 +83,6 @@ const WorkFiles=(()=>{
   tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(error||tx.error||Error('Speichern fehlgeschlagen'));tx.onerror=()=>reject(error||tx.error);
  });}
  function scoped(rows,id){return examFiles(rows,id).map(r=>({...r,refs:r.refs.filter(a=>a.examId===id)}));}
- return {KEY,MAX_FILE,MAX_TOTAL,MAX_BACKUP,WARN,cleanName,type,total,examFiles,label,reclaim,valid,hash,prepare,add,remove,rename,pack,unpack,snapshot,mutate,scoped};
+ return {KEY,MAX_FILE,MAX_TOTAL,MAX_BACKUP,WARN,cleanName,type,group,total,examFiles,label,reclaim,valid,hash,prepare,add,remove,rename,pack,unpack,snapshot,mutate,scoped};
 })();
 if(typeof module!=='undefined')module.exports=WorkFiles;

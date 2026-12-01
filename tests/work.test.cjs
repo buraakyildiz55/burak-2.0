@@ -81,3 +81,12 @@ const verified=W.initial(),verifiedId=W.addExam(verified,{title:'Quellen',subjec
 W.importPack(verified,verifiedId,{format:'burak-learning-v1',items:[{kind:'summary',title:'KI-Angabe',body:'Test',source:'Quelle',verification:'manual',checked:'2026-12-01'}]});
 assert.equal(W.exam(verified,verifiedId).items[0].verification,'unverified');
 W.editItem(verified,verifiedId,W.exam(verified,verifiedId).items[0].id,{verification:'manual'});assert.equal(W.exam(verified,verifiedId).items[0].verification,'manual');
+
+const adapt=W.initial(),adaptId=W.addExam(adapt,{title:'Adaptiv',subject:'Wirtschaft',date:'2027-01-02'});
+const hard=W.addItem(adapt,adaptId,{kind:'question',title:'Schwer',answer:'Muster',topic:'A',level:'hard'});
+const easy=W.addItem(adapt,adaptId,{kind:'numeric',title:'Leicht',answer:'2',number:2,topic:'A',level:'easy'});
+W.phase(adapt,adaptId,'learn');W.start(adapt,adaptId,false,'learn','adaptive');let session=W.exam(adapt,adaptId).session;
+assert.equal(session.ids[0],easy);W.draftSteps(adapt,adaptId,session.id,easy,'1+1');assert.equal(W.exam(adapt,adaptId).session.steps,'1+1');
+W.submit(adapt,adaptId,easy,'2',1000,'1+1');assert.match(W.exam(adapt,adaptId).session.results[0].submitted,/Rechenweg: 1\+1/);assert.equal(W.exam(adapt,adaptId).session.steps,'');
+assert.equal(W.reviewCount(W.exam(adapt,adaptId),1000),1);assert.equal(W.reviewCount(W.exam(adapt,adaptId),86401000),2);
+console.log('Adaptive learning, due review and saved calculation path passed.');

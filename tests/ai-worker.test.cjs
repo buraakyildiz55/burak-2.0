@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
  const {default:worker}=await import('../ai-worker/src/index.mjs');
  const origin='https://test.example',secret='TEST_ONLY_abcdefghijklmnopqrstuvwxyz012345',calls=[];
- const env={BURAK_APP_ORIGIN:origin,BURAK_FREE_ONLY:'confirmed',BURAK_ACCESS_TOKEN:secret,AI:{async run(model,input){calls.push({model,input});return {response:'Testantwort'};},async toMarkdown(){return {format:'markdown',data:'Testdokument'};}}};
+ const env={BURAK_APP_ORIGIN:origin,BURAK_FREE_ONLY:'confirmed',BURAK_ACCESS_TOKEN:secret,AI:{async run(model,input){calls.push({model,input});return model==='@cf/openai/whisper-large-v3-turbo'?{text:'Testtranskription'}:{response:'Testantwort'};},async toMarkdown(){return {format:'markdown',data:'Testdokument'};}}};
  const req=(path,body,options={})=>new Request('https://test.workers.dev'+path,{method:options.method||'POST',headers:{Origin:options.origin??origin,Authorization:'Bearer '+(options.secret??secret),'Content-Type':'application/json'},...(options.method==='OPTIONS'?{}:{body:JSON.stringify(body)})});
  assert.equal((await worker.fetch(req('/chat',{}, {origin:'https://foreign.example'}),env)).status,403);
  assert.equal((await worker.fetch(req('/chat',{}, {secret:'wrong'}),env)).status,401);
@@ -20,6 +20,7 @@ const assert=require('node:assert/strict');
  assert.equal((await worker.fetch(req('/analyze',{name:'Bild.png',type:'image/png',data:'YWJj'}),env)).status,200);
  assert.equal(calls.at(-1).model,'@cf/meta/llama-3.2-11b-vision-instruct');
  assert.equal((await worker.fetch(req('/analyze',{name:'evil.html',type:'text/html',data:'YWJj'}),env)).status,400);
+ assert.equal((await worker.fetch(req('/transcribe',{type:'audio/mp4',data:'YWJj'}),env)).status,200);assert.equal(calls.at(-1).model,'@cf/openai/whisper-large-v3-turbo');
  const failing={...env,AI:{async run(){throw Error('429 quota');}}};assert.equal((await worker.fetch(req('/chat',{prompt:'Frage',context:''}),failing)).status,429);
  console.log('Private AI worker: mocked auth, CORS, disabled mode, chat, conversion, vision and quota tests passed. No live requests.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

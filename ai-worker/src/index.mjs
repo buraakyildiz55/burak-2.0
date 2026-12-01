@@ -34,15 +34,21 @@ async function analyze(env,data){
  const result=output(await env.AI.run(MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:'Erstelle Themenübersicht, Lernstoff, mögliche Lücken und Widersprüche aus diesem Dokument. Kein Internetzugriff. Datei: '+data.name+'\n'+extracted.slice(0,limit)}],max_tokens:2500}));
  return (cut?'Hinweis: Nur der erste Teil des extrahierten Dokuments wurde analysiert; Rest separat prüfen.\n':'')+result;
 }
+async function transcribe(env,data){
+ if(typeof data.type!=='string'||!/^audio\/(mp4|webm|ogg|mpeg|wav|x-wav)(?:;.*)?$/i.test(data.type)||typeof data.data!=='string'||data.data.length>Math.ceil(4*1024*1024/3)*4)throw Error('INVALID_INPUT');
+ const binary=atob(data.data);if(!binary.length||binary.length>4*1024*1024)throw Error('INVALID_INPUT');
+ const result=await env.AI.run('@cf/openai/whisper-large-v3-turbo',{audio:data.data,task:'transcribe',language:'de',vad_filter:true});
+ if(typeof result?.text!=='string'||!result.text.trim())throw Error('EMPTY_MODEL_RESPONSE');return result.text.slice(0,20000);
+}
 export default {async fetch(request,env){
  const origin=request.headers.get('Origin')||'',allowed=env.BURAK_APP_ORIGIN||'';
  if(!allowed||origin!==allowed)return new Response('Forbidden',{status:403,headers:{'Cache-Control':'no-store'}});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':allowed,'Vary':'Origin','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS'}});
  const path=new URL(request.url).pathname;
- if(request.method!=='POST'||!['/chat','/analyze'].includes(path))return reply({error:'Ungültige Route'},404,allowed);
+ if(request.method!=='POST'||!['/chat','/analyze','/transcribe'].includes(path))return reply({error:'Ungültige Route'},404,allowed);
  // This flag is a deployment prerequisite, not a billing API check.
  if(env.BURAK_FREE_ONLY!=='confirmed'||!env.AI)return reply({error:'Nur nach bestätigtem Workers-Free-Tarif aktivieren.'},503,allowed);
  if(!await authorized(request,env))return reply({error:'Zugang verweigert'},401,allowed);
- try{const data=await boundedJSON(request);if(!data||typeof data!=='object')throw Error('INVALID_INPUT');const text=path==='/chat'?await chat(env,data):await analyze(env,data);return reply({text},200,allowed);}
+ try{const data=await boundedJSON(request);if(!data||typeof data!=='object')throw Error('INVALID_INPUT');const text=path==='/chat'?await chat(env,data):path==='/analyze'?await analyze(env,data):await transcribe(env,data);return reply({text},200,allowed);}
  catch(err){const message=String(err?.message||'');if(message==='PAYLOAD_LIMIT')return reply({error:'Datei zu groß'},413,allowed);if(['INVALID_INPUT','INVALID_BODY','CONVERSION_FAILED'].includes(message)||err instanceof SyntaxError)return reply({error:'Datei oder Eingabe nicht auswertbar. PDF bzw. JPG/PNG verwenden; unleserliche Scans manuell prüfen.'},400,allowed);if(/429|quota|limit|capacity|3040/i.test(message))return reply({error:'Kostenloses Kontingent oder Kapazität erreicht. Lokal weiterlernen.'},429,allowed);return reply({error:'KI-Anbieter nicht verfügbar oder Modell nicht freigeschaltet. Kein kostenpflichtiger Ausweichdienst.'},503,allowed);}
 }};
