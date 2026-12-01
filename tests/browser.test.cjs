@@ -64,11 +64,31 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Neue Aufgabe');
   await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).click();await p.locator('[name=subdone]').first().check();
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).getByText(/1\/2/).waitFor();
+  // v0.3.1: only unfinished tasks cause the overlap warning.
+  await p.locator('.p-add').click();await p.locator('[name=title]').fill('Konflikttest');
+  await p.locator('[name=time]').fill('09:05');await p.locator('#fields summary').click();await p.locator('[name=duration]').fill('15');
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();
+  const conflict=p.locator('.p-task').filter({has:p.getByText('Konflikttest',{exact:true})});
+  await conflict.waitFor();await p.locator('.p-conflict').waitFor();
+  await conflict.getByRole('button',{name:'Erledigen',exact:true}).click();await p.locator('.p-conflict').waitFor({state:'detached'});
+  await conflict.getByRole('button',{name:'Als offen markieren',exact:true}).click();await p.locator('.p-conflict').waitFor();
+  // Drag the task to the completed 08:00 task block and verify preview + saved time.
+  const destination=p.locator('.p-task').filter({has:p.getByText('Alte Aufgabe',{exact:true})});
+  await conflict.scrollIntoViewIfNeeded();await destination.scrollIntoViewIfNeeded();
+  const handle=await conflict.locator('.p-drag').boundingBox(), target=await destination.boundingBox();
+  assert.ok(handle&&target);
+  await p.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+  await p.mouse.down();await p.mouse.move(target.x+12,target.y+2,{steps:10});
+  await p.locator('.p-drag-preview').waitFor();
+  assert.match(await p.locator('.p-drag-preview').innerText(),/08:00/);
+  await p.mouse.up();await p.locator('.p-drag-preview').waitFor({state:'detached'});
+  await conflict.locator('.p-time').getByText('08:00',{exact:false}).first().waitFor();
+  await p.locator('.p-conflict').waitFor({state:'detached'});
   await p.locator('.p-tools [data-p=month]').click();assert.equal(await p.locator('.p-month-grid button').count(),42);
   await p.locator('.p-tools [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.3.0',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.3.1',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);

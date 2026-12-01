@@ -1,7 +1,7 @@
 'use strict';
 // Change CACHE and RELEASE for every published application release.
-const CACHE='burak2-shell-v0.3.0';
-const RELEASE={type:'RELEASE',version:'0.3.0',notes:'Hybrid-Tagesplanung, Kalender, Serienaufgaben, Kategorien, Vorlagen und lokale Erinnerungen.'};
+const CACHE='burak2-shell-v0.3.1';
+const RELEASE={type:'RELEASE',version:'0.3.1',notes:'Warnhinweis für offene Überschneidungen, größerer Ziehgriff, Zielzeit-Vorschau und automatisches Scrollen.'};
 const ASSETS=['./','./index.html','./style.css','./app.js','./planner-core.js','./planner-ui.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 const shell=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{

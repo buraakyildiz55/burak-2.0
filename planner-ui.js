@@ -43,7 +43,8 @@ const PlannerUI = (function createPlannerUI(){
    const spill=C.onDate(state,D(selected,-1)).filter(t=>t.time&&C.minutes(t.time)+(t.duration??0)>1440).map(t=>({o:t,duration:C.minutes(t.time)+t.duration-1440}));
    const occupied=[...spill.map(t=>({time:'00:00',duration:t.duration})),...timed];
    const blocks=[...spill.map(t=>({at:0,html:task(t.o,t.duration),order:1})),...timed.map(o=>({at:C.minutes(o.time),html:task(o),order:1}))];
-   const overlap=occupied.some((a,i)=>occupied.slice(i+1).some(b=>C.minutes(a.time)<C.minutes(b.time)+(b.duration||1)&&C.minutes(b.time)<C.minutes(a.time)+(a.duration||1)));
+   const pending=[...spill.filter(t=>!t.o.done).map(t=>({time:'00:00',duration:t.duration})),...timed.filter(t=>!t.done)];
+   const overlap=pending.some((a,i)=>pending.slice(i+1).some(b=>C.minutes(a.time)<C.minutes(b.time)+(b.duration||1)&&C.minutes(b.time)<C.minutes(a.time)+(a.duration||1)));
    {const start=0,end=1440;
     for(const g of C.gaps(occupied,start,end))if(g.end-g.start>=5)blocks.push({at:g.start,order:2,html:`<div class="p-gap" data-drop-time="${C.clock(g.start)}" data-drop-duration="${g.end-g.start}"><small>${C.clock(g.start)}</small><button data-p="gap" data-time="${C.clock(g.start)}" data-duration="${g.end-g.start}">+ Freie Zeit · ${fmtDur(g.end-g.start)}</button></div>`});
    }
@@ -163,10 +164,65 @@ const PlannerUI = (function createPlannerUI(){
  function init(){
   main.addEventListener('click',event);
   nav.addEventListener('click',()=>{mode='day';if(page==='today'||page==='plan'){render();sync();}});
-  main.addEventListener('pointerdown',e=>{const b=e.target.closest('.p-drag');if(!b)return;const o=picked.get(b.dataset.key);if(!o)return;drag={o,x:e.clientX,y:e.clientY,id:e.pointerId,active:false};b.setPointerCapture?.(e.pointerId);});
-  main.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10)drag.active=true;if(drag.active){main.querySelectorAll('.p-drop').forEach(x=>x.classList.remove('p-drop'));document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop-time],.p-week-day')?.classList.add('p-drop');}});
-  main.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;main.querySelectorAll('.p-drop').forEach(x=>x.classList.remove('p-drop'));if(!d.active)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop-time],.p-week-day');if(target){let time=target.dataset.dropTime||d.o.time;if(target.dataset.dropTime){const rect=target.getBoundingClientRect(),part=Math.max(0,Math.min(.999,(e.clientY-rect.top)/Math.max(1,rect.height)));const base=C.minutes(target.dataset.dropTime),span=Number(target.dataset.dropDuration)||5;time=C.clock(Math.min(1439,base+Math.min(span-1,Math.floor(part*span/5)*5)));}move(d.o,target.dataset.date||selected,time);}const suppress=ev=>{ev.stopImmediatePropagation();ev.preventDefault();};main.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>main.removeEventListener('click',suppress,true),350);});
-  main.addEventListener('pointercancel',()=>{drag=null;main.querySelectorAll('.p-drop').forEach(x=>x.classList.remove('p-drop'));});
+  function dropAt(d){
+   const target=document.elementFromPoint(d.px,d.py)?.closest('[data-drop-time],.p-week-day');
+   if(!target||!main.contains(target))return null;
+   let time=target.dataset.dropTime||d.o.time;
+   if(target.dataset.dropTime){
+    const rect=target.getBoundingClientRect(),part=Math.max(0,Math.min(.999,(d.py-rect.top)/Math.max(1,rect.height)));
+    const base=C.minutes(target.dataset.dropTime),span=Number(target.dataset.dropDuration)||5;
+    time=C.clock(Math.min(1439,base+Math.min(span-1,Math.floor(part*span/5)*5)));
+   }
+   return {target,date:target.dataset.date||selected,time};
+  }
+  function showDrop(d){
+   const next=dropAt(d);
+   if(d.target!==next?.target){d.target?.classList.remove('p-drop');d.target=next?.target;d.target?.classList.add('p-drop');}
+   d.preview.textContent=d.o.title+' · '+(next?labelDate(next.date)+' · '+(next.time||'Flexibel'):'Kein Ablageziel');
+   d.preview.classList.toggle('p-preview-invalid',!next);
+   const height=d.preview.offsetHeight;
+   d.preview.style.top=Math.max(8,Math.min(window.innerHeight-height-8,d.py-height-20))+'px';
+  }
+  function dragFrame(d){
+   if(drag!==d||!d.active)return;
+   const top=70,bottom=Math.min(window.innerHeight-30,nav.getBoundingClientRect().top-10);
+   let speed=0;
+   if(d.py<top)speed=-Math.min(15,Math.ceil((top-d.py)/4));
+   else if(d.py>bottom-65)speed=Math.min(15,Math.ceil((d.py-(bottom-65))/4));
+   if(speed)window.scrollBy(0,speed);
+   showDrop(d);d.frame=requestAnimationFrame(()=>dragFrame(d));
+  }
+  function clearDrag(d){
+   if(!d)return;
+   cancelAnimationFrame(d.frame);d.preview?.remove();d.target?.classList.remove('p-drop');
+   d.source?.classList.remove('p-drag-source');
+   if(d.handle?.hasPointerCapture?.(d.id))d.handle.releasePointerCapture(d.id);
+  }
+  main.addEventListener('pointerdown',e=>{
+   const b=e.target.closest('.p-drag');if(!b||drag||e.button!==0||e.isPrimary===false)return;
+   const o=picked.get(b.dataset.key);if(!o)return;
+   drag={o,x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,id:e.pointerId,active:false,handle:b,source:b.closest('.p-task')};
+   b.setPointerCapture?.(e.pointerId);
+  });
+  main.addEventListener('pointermove',e=>{
+   const d=drag;if(!d||d.id!==e.pointerId)return;d.px=e.clientX;d.py=e.clientY;
+   if(!d.active&&Math.hypot(d.px-d.x,d.py-d.y)>8){
+    d.active=true;d.source?.classList.add('p-drag-source');
+    d.preview=document.createElement('div');d.preview.className='p-drag-preview';d.preview.setAttribute('aria-hidden','true');document.body.append(d.preview);dragFrame(d);
+   }
+   if(d.active){e.preventDefault();showDrop(d);}
+  });
+  main.addEventListener('pointerup',e=>{
+   const d=drag;if(!d||d.id!==e.pointerId)return;d.px=e.clientX;d.py=e.clientY;
+   const next=d.active?dropAt(d):null;drag=null;clearDrag(d);if(!d.active)return;
+   if(next)move(d.o,next.date,next.time);
+   const suppress=ev=>{ev.stopImmediatePropagation();ev.preventDefault();};
+   main.addEventListener('click',suppress,{capture:true,once:true});setTimeout(()=>main.removeEventListener('click',suppress,true),350);
+  });
+  const cancelDrag=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;clearDrag(d);};
+  main.addEventListener('pointercancel',cancelDrag);
+  main.addEventListener('lostpointercapture',cancelDrag);
+  window.addEventListener('blur',()=>{const d=drag;drag=null;clearDrag(d);});
   let swipe=null;main.addEventListener('touchstart',e=>{if(e.touches.length===1&&!e.target.closest('button,input,textarea,select'))swipe={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
   main.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
   main.addEventListener('touchend',e=>{if(!swipe)return;const d=e.changedTouches[0],x=d.clientX-swipe.x,y=d.clientY-swipe.y;swipe=null;if(mode==='day'&&Math.abs(x)>75&&Math.abs(x)>Math.abs(y)*1.5)navigate(D(selected,x<0?1:-1));},{passive:true});
