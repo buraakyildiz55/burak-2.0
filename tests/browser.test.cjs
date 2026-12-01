@@ -28,6 +28,18 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'de-DE'});
   const p=await context.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  // One persistent dialog handler avoids multiple listeners racing to accept a prompt.
+  const dialogs=[];let expectedDialog=null;
+  p.on('dialog',async d=>{
+   const expected=expectedDialog;expectedDialog=null;
+   const message=d.message();dialogs.push(message);
+   try{
+    if(!expected||!message.includes(expected.text)){errors.push('Unexpected dialog: '+message);await d.dismiss();return;}
+    if(expected.accept)await d.accept();else await d.dismiss();
+   }catch(e){errors.push('Dialog handling: '+e.message);}
+  });
+  const expectDialog=(text,accept=true)=>{assert.equal(expectedDialog,null);expectedDialog={text,accept};};
+
   const waitText=async text=>p.locator('#main').getByText(text,{exact:true}).first().waitFor();
   await p.goto(url);await waitText('Mein Tag');
   await p.getByRole('button',{name:'+ Aufgabe',exact:true}).click();
@@ -49,9 +61,9 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('#check-update').click();
   await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:20000});
   await p.locator('#apply-update').waitFor();
-  p.once('dialog',d=>d.accept());
+  // The pinned V0.2 legacy app installs updates without a confirmation dialog.
   await p.locator('#apply-update').click();
-  await p.locator('.p-week-grid').waitFor({timeout:20000});
+  await p.locator('.p-today-screen').waitFor({timeout:20000});
   await waitText('Alte Aufgabe');assert.equal(await p.locator('.p-done').count(),1);
   assert.equal(await p.locator('html').getAttribute('data-theme'),'light');
   await p.locator('nav button[data-page=goals]').click();await waitText('Notizinhalt');
@@ -64,35 +76,68 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Neue Aufgabe');
   await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).click();await p.locator('[name=subdone]').first().check();
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.locator('.p-task-text').filter({has:p.getByText('Neue Aufgabe',{exact:true})}).getByText(/1\/2/).waitFor();
-  // v0.3.1: only unfinished tasks cause the overlap warning.
+  // v0.4.0: only unfinished tasks cause the overlap warning.
   await p.locator('.p-add').click();await p.locator('[name=title]').fill('Konflikttest');
   await p.locator('[name=time]').fill('09:05');await p.locator('#fields summary').click();await p.locator('[name=duration]').fill('15');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();
   const conflict=p.locator('.p-task').filter({has:p.getByText('Konflikttest',{exact:true})});
-  await conflict.waitFor();await p.locator('.p-conflict').waitFor();
-  await conflict.getByRole('button',{name:'Erledigen',exact:true}).click();await p.locator('.p-conflict').waitFor({state:'detached'});
+  await conflict.waitFor();await p.locator('.p-conflict').waitFor();assert.equal(await p.locator('.p-task-conflict').count(),2);assert.match(await p.locator('.p-conflict').innerText(),/09:05 – 09:20/);
+  await conflict.getByRole('button',{name:'Erledigen',exact:true}).click();await p.locator('.p-conflict').waitFor({state:'detached'});assert.equal(await p.locator('.p-task-conflict').count(),0);
   await conflict.getByRole('button',{name:'Als offen markieren',exact:true}).click();await p.locator('.p-conflict').waitFor();
   // Drag the task to the completed 08:00 task block and verify preview + saved time.
   const destination=p.locator('.p-task').filter({has:p.getByText('Alte Aufgabe',{exact:true})});
-  await conflict.scrollIntoViewIfNeeded();await destination.scrollIntoViewIfNeeded();
-  const handle=await conflict.locator('.p-drag').boundingBox(), target=await destination.boundingBox();
-  assert.ok(handle&&target);
-  await p.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
-  await p.mouse.down();await p.mouse.move(target.x+12,target.y+2,{steps:10});
+  // Keep the real mobile viewport and ensure the drag starts on the actual handle.
+  const dragHandle=conflict.locator('.p-drag');
+  await dragHandle.scrollIntoViewIfNeeded();
+  await dragHandle.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+  await dragHandle.click({trial:true});
+  const handle=await dragHandle.boundingBox();assert.ok(handle);
+  const sx=handle.x+handle.width/2,sy=handle.y+handle.height/2;
+  assert.equal(await dragHandle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x:sx,y:sy}),true,'drag start must hit the handle');
+  await p.mouse.move(sx,sy);await p.mouse.down();await p.mouse.move(sx-20,sy,{steps:4});
+  await p.locator('.p-drag-preview').waitFor();
+  // Scroll without releasing the pointer, then measure the target at its actual position.
+  await destination.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+  const target=await destination.boundingBox();assert.ok(target);
+  const tx=target.x+12,ty=target.y+2;
+  assert.equal(await destination.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x:tx,y:ty}),true,'drop must hit the target');
+  await p.mouse.move(tx,ty,{steps:10});
   await p.locator('.p-drag-preview').waitFor();
   assert.match(await p.locator('.p-drag-preview').innerText(),/08:00/);
   await p.mouse.up();await p.locator('.p-drag-preview').waitFor({state:'detached'});
   await conflict.locator('.p-time').getByText('08:00',{exact:false}).first().waitFor();
   await p.locator('.p-conflict').waitFor({state:'detached'});
-  await p.locator('.p-tools [data-p=month]').click();assert.equal(await p.locator('.p-month-grid button').count(),42);
-  await p.locator('.p-tools [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
+  // Batch shift one task; fixed and completed tasks remain unchanged. Then undo.
+  await p.locator('.p-today-screen [data-p=replan]').click();
+  const rp=p.locator('.p-replan-row');assert.equal(await rp.count(),2);
+  await rp.filter({hasText:'Konflikttest'}).locator('[name=rp-pick]').uncheck();
+  await p.locator('#p-shift-apply').click();await p.locator('#p-preview-plan').click();
+  assert.match(await p.locator('#p-plan-preview').innerText(),/09:30/);
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();
+  const newTask=p.locator('.p-task').filter({has:p.getByText('Neue Aufgabe',{exact:true})});
+  await newTask.locator('.p-time').getByText('09:30',{exact:false}).first().waitFor();
+  await conflict.locator('.p-time').getByText('08:00',{exact:false}).first().waitFor();
+  expectDialog('Letzte Umplanung rückgängig');await p.locator('[data-p=undo-plan]').click();
+  await newTask.locator('.p-time').getByText('09:00',{exact:false}).first().waitFor();
+  // Save-and-export uses the saved data. Dismiss native launch prompt in Chromium.
+  await p.locator('.p-add').click();await p.locator('[name=title]').fill('Apple Test');
+  await p.locator('[name=time]').fill('12:00');
+  expectDialog('Kurzbefehle öffnen',false);
+  await p.locator('#p-save-apple').click();await waitText('Apple Test');assert.ok(dialogs.some(message=>message.includes('Kurzbefehle öffnen')));assert.equal(expectedDialog,null);
+  await p.locator('nav button[data-page=goals]').click();
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:url});
+  await p.locator('[data-action=copy-note]').click();await p.getByText('Notiz kopiert',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),'Notizinhalt');
+  await p.locator('nav button[data-page=today]').click();
+  await p.locator('nav button[data-page=plan]').click();await p.locator('.p-plan-screen .p-menu').waitFor();assert.equal(await p.locator('.p-month-grid button').count(),42);
+  await p.locator('.p-menu [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.3.1',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.4.0',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);
-  await context.setOffline(true);await p.reload();await p.locator('.p-week-grid').waitFor();await waitText('Alte Aufgabe');await waitText('Neue Aufgabe');
+  await context.setOffline(true);await p.reload();await p.locator('.p-today-screen').waitFor();await waitText('Alte Aufgabe');await waitText('Neue Aufgabe');
   await p.locator('.p-add').click();await p.locator('[name=title]').fill('Offline Aufgabe');await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Offline Aufgabe');
   await p.reload();await waitText('Offline Aufgabe');assert.deepEqual(errors,[]);
   console.log('Browser upgrade, persisted data, notes, theme, task editor, calendar, inbox, offline reload and offline save passed.');

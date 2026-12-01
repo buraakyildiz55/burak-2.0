@@ -48,3 +48,12 @@ Keine Veröffentlichung ohne Freigabe. Version im app.js und Cache/Release in sw
 - `tests/browser.test.cjs` und GitHub-Actions-Workflow `.github/workflows/planner-check.yml` hinzugefügt: geplanter echter Chromium-Test für Update von v0.2, Datenübernahme, Notizen, Aufgaben, Kalender, Posteingang und Offline-Neustart. Kein erfolgreicher Workflow-Lauf bestätigt; die Simulationen ersetzen keinen Browser- oder iPhone-Test.
 - Apple-Erinnerungen weiterhin manuelle Übergabe, keine automatische Synchronisierung; ohne Datum/Uhrzeit inaktiv. Native Einrichtung, Safari, Touch und Hintergrundverhalten bleiben zu prüfen.
 - Veröffentlichung weiterhin blockiert: Browser-Update/Offline-Test bestätigen, Nutzerbackup exportieren, Freigabe einholen, dann Merge; iPhone-Praxistest danach. Keine Änderungen an main.
+
+## V0.4.0 – Entwicklungsstand (nicht veröffentlicht)
+- Basis: freigegebene V0.3.1. Die vorherigen README-Abschnitte dokumentieren historische V0.3.0-Entscheidungen.
+- Heute zeigt den aktuellen Tag, Planung öffnet eine Kalenderübersicht mit separaten Unterseiten; Ziehen zwischen Wochentagen weiterhin in der Tagesplanung.
+- Offene Konfliktpaare werden mit Namen, Schnittmenge und roten Aufgabenmarkierungen dargestellt. Erledigte Vorkommen werden nicht gezählt, auch bei Überträgen über Mitternacht.
+- Tag umplanen: ausgewählte offene Aufgaben gemeinsam um Minuten oder auf morgen verschieben; Datum und Zeit je Aufgabe editierbar, feste Termine durch Abwählen schützen. Vorschau vor Übernahme, letztes Umplanen innerhalb der laufenden App-Sitzung rückgängig machen, nur wenn betroffene Aufgaben unverändert sind. Serien werden nur für das konkrete Vorkommen geändert.
+- Neue Aufgabe: Speichern und Apple-Erinnerungen übergeben ohne erneutes Öffnen. Keine automatische Aktualisierung bereits exportierter Erinnerungen.
+- Lokale Aktualisierung per Wischgeste am oberen Bildschirmrand; Notizen per Kopierbutton. Datenformat v2, IndexedDB und Sicherungsschlüssel unverändert.
+- Automatisierte Tests und abschließender iPhone-Praxistest erforderlich; kein Merge ohne Freigabe.
