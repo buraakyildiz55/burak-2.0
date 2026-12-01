@@ -175,6 +175,29 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   assert.equal((await catalog()).length,1);assert.deepEqual(errors,[]);
   console.log('File import, cross-exam deduplication, cleanup and offline persistence passed.');
 
+  // Import a local learning package; prove objective feedback and resume from a persisted draft.
+  await p.locator('[data-work=package]').click();
+  const pack={format:'burak-learning-v1',topics:['Rechnen'],items:[{kind:'choice',title:'Auswahltest',answer:'Zwei ist richtig',options:['Eins','Zwei'],keys:[1],topic:'Rechnen'},{kind:'numeric',title:'Rechentest',answer:'1,5',number:1.5,tolerance:0,topic:'Rechnen'}]};
+  await p.locator('#fields [name=json]').fill(JSON.stringify(pack));
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();
+  await p.getByRole('heading',{name:'Auswahltest',exact:true}).waitFor();
+  await p.locator('#work-phase').selectOption('learn');
+  await p.locator('[data-work=start]').click();
+  await p.locator('[name=work-choice][value="1"]').check();await p.locator('[data-work=submit-objective]').click();
+  await p.getByRole('heading',{name:'Richtig beantwortet',exact:true}).waitFor();
+  await p.locator('[data-work=next-feedback]').click();
+  await p.locator('#work-answer').fill('1,5');
+  await p.evaluate(()=>queue);
+  await p.reload();await p.locator('nav button[data-page=work]').click();
+  await p.locator('.card').filter({has:p.getByRole('heading',{name:'Dateiprüfung A',exact:true})}).locator('[data-work=open]').click();
+  await p.locator('[data-work=resume]').click();
+  assert.equal(await p.locator('#work-answer').inputValue(),'1,5');
+  await p.locator('[data-work=submit-objective]').click();await p.getByRole('heading',{name:'Richtig beantwortet',exact:true}).waitFor();
+  await p.locator('[data-work=next-feedback]').click();await p.getByRole('heading',{name:'Auswertung',exact:true}).waitFor();
+  assert.match(await p.locator('#main').innerText(),/2 von 2 richtig/);assert.deepEqual(errors,[]);
+  console.log('Learning package, answer grading and persisted draft passed.');
+
+
   console.log('Browser upgrade, persisted data, notes, theme, task editor, calendar, inbox, offline reload and offline save passed.');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

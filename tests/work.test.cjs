@@ -31,3 +31,18 @@ W.addExam(migrated.work,{title:'Prüfung',subject:'Technik',date:'2027-01-15'});
 const round=validate(JSON.parse(JSON.stringify(migrated)));
 assert.equal(round.work.exams.length,1);assert.deepEqual(round.notes,old.notes);assert.deepEqual(P.migrate(round).work,round.work);
 console.log('WorkCore: Migration und Backup-Rundlauf bestanden');
+
+const ww=W.initial(),ee=W.addExam(ww,{title:'Paket',subject:'Wirtschaft',date:'2027-01-03'});
+const pack={format:'burak-learning-v1',topics:['A','B'],items:[{kind:'choice',title:'Auswahl',topic:'A',answer:'A und C',options:['A','B','C'],keys:[0,2],points:3},{kind:'numeric',title:'Rechnung',topic:'A',answer:'1,5',number:1.5,tolerance:0.01,points:2}]};
+assert.equal(W.importPack(ww,ee,pack),2);assert.equal(W.importPack(ww,ee,pack),0);assert.equal(W.topics(W.exam(ww,ee))[1].missing,true);
+W.phase(ww,ee,'learn');W.start(ww,ee,false,'mock','all',1,1000);let ss=W.exam(ww,ee).session;
+assert.equal(ss.deadline,61000);W.draft(ww,ee,ss.id,ss.ids[0],'[0,2]');assert.equal(W.exam(ww,ee).session.draft,'[0,2]');
+assert.equal(W.submit(ww,ee,ss.ids[0],[0,2],2000),true);assert.equal(W.submit(ww,ee,ss.ids[1],'1,50',3000),true);
+assert.equal(W.score(W.exam(ww,ee)).points,5);assert.equal(W.score(W.exam(ww,ee)).percent,100);
+W.start(ww,ee,false,'mock','all',1,1000);assert.equal(W.expire(ww,ee,61000),true);assert.equal(W.expire(ww,ee,62000),false);assert.equal(W.score(W.exam(ww,ee)).points,0);
+W.makePlan(ww,ee,'2027-01-01',60);assert.equal(W.exam(ww,ee).plan.length,2);W.togglePlan(ww,ee,'2027-01-01');W.makePlan(ww,ee,'2027-01-01',90);assert.equal(W.exam(ww,ee).plan[0].done,true);
+const copy=W.restoreExam(ww,W.exam(ww,ee));assert.notEqual(copy,ee);assert.notEqual(W.exam(ww,copy).items[0].id,W.exam(ww,ee).items[0].id);assert.equal(W.score(W.exam(ww,copy)).points,0);
+assert.equal(W.migrate(JSON.parse(JSON.stringify(ww))).exams.length,2);
+assert.equal(W.evaluate(W.exam(ww,ee).items[0],[0]),false);assert.equal(W.evaluate(W.exam(ww,ee).items[1],'1,53'),false);
+assert.throws(()=>W.importPack(ww,ee,{format:'burak-learning-v1',items:[{kind:'choice',title:'Ungültig',answer:'X',options:['X','X'],keys:[0]}]}),/Antwortoptionen/);
+console.log('Learning package, scoring, drafts, expiry, planning and scoped restore passed.');

@@ -88,10 +88,10 @@ const WorkCore=(()=>{
   if(s.deadline!==null&&at>=s.deadline){expire(w,id,at);return false;}
   const result=evaluate(i,answer);grade(w,id,itemId,result,Array.isArray(answer)?JSON.stringify(answer):answer,at);return result;
  }
- function expire(w,id,at=Date.now()){const e=exam(w,id),s=e.session;if(!s||s.deadline===null||at<s.deadline)return false;while(s.index<s.ids.length)grade(w,id,s.ids[s.index],false,'Zeit abgelaufen',at);return true;}
+ function expire(w,id,at=Date.now()){const e=exam(w,id),s=e.session;if(!s||s.index>=s.ids.length||s.deadline===null||at<s.deadline)return false;while(s.index<s.ids.length)grade(w,id,s.ids[s.index],false,'Zeit abgelaufen',at);return true;}
  function draft(w,id,sessionId,itemId,value){const s=exam(w,id).session;if(s?.id===sessionId&&s.ids[s.index]===itemId){need(txt(value,20000),'Antwort zu lang');s.draft=value;}}
  function stats(e){const items=e.items.filter(quiz),attempts=items.reduce((s,i)=>s+i.attempts,0),correct=items.reduce((s,i)=>s+i.correct,0);return {total:items.length,seen:items.filter(i=>i.attempts).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):null};}
- function score(e){const s=e.session;if(!s)return null;const max=s.ids.reduce((n,id)=>n+e.items.find(i=>i.id===id).points,0),points=s.results.reduce((n,r)=>n+(r.points??(r.correct?e.items.find(i=>i.id===r.id).points:0)),0);return {points,max,percent:max?Math.round(points/max*100):0};}
+ function score(e){const s=e.session;if(!s)return null;const max=s.ids.reduce((n,id,j)=>n+(s.results[j]?.max??e.items.find(i=>i.id===id).points),0),points=s.results.reduce((n,r)=>n+(r.points??(r.correct?e.items.find(i=>i.id===r.id).points:0)),0);return {points,max,percent:max?Math.round(points/max*100):0};}
  function topics(e){return [...new Set([...e.topics,...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>!i.attempts||i.last===false||i.correct<i.attempts);return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length};});}
  function makePlan(w,id,today,minutes){
   const e=exam(w,id);need(validDate(today)&&Number.isInteger(minutes)&&minutes>=5&&minutes<=720,'Ungültige Lernzeit');need(today<=e.date,'Prüfungsdatum liegt in der Vergangenheit');
