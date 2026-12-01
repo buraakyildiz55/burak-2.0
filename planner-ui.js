@@ -43,7 +43,8 @@ const PlannerUI = (function createPlannerUI(){
    const spill=C.onDate(state,D(selected,-1)).filter(t=>t.time&&C.minutes(t.time)+(t.duration??0)>1440).map(t=>({o:t,duration:C.minutes(t.time)+t.duration-1440}));
    const occupied=[...spill.map(t=>({time:'00:00',duration:t.duration})),...timed];
    const blocks=[...spill.map(t=>({at:0,html:task(t.o,t.duration),order:1})),...timed.map(o=>({at:C.minutes(o.time),html:task(o),order:1}))];
-   const overlap=occupied.some((a,i)=>occupied.slice(i+1).some(b=>C.minutes(a.time)<C.minutes(b.time)+(b.duration||1)&&C.minutes(b.time)<C.minutes(a.time)+(a.duration||1)));
+   const pending=[...spill.filter(t=>!t.o.done).map(t=>({time:'00:00',duration:t.duration})),...timed.filter(t=>!t.done)];
+   const overlap=pending.some((a,i)=>pending.slice(i+1).some(b=>C.minutes(a.time)<C.minutes(b.time)+(b.duration||1)&&C.minutes(b.time)<C.minutes(a.time)+(a.duration||1)));
    {const start=0,end=1440;
     for(const g of C.gaps(occupied,start,end))if(g.end-g.start>=5)blocks.push({at:g.start,order:2,html:`<div class="p-gap" data-drop-time="${C.clock(g.start)}" data-drop-duration="${g.end-g.start}"><small>${C.clock(g.start)}</small><button data-p="gap" data-time="${C.clock(g.start)}" data-duration="${g.end-g.start}">+ Freie Zeit · ${fmtDur(g.end-g.start)}</button></div>`});
    }
