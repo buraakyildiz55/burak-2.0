@@ -97,6 +97,37 @@ const PlannerCore = (function createPlannerCore(){
   else if(scope==='future'){t.repeat={...t.repeat,until:shift(o._slot,-1)};t.overrides=Object.fromEntries(Object.entries(t.overrides).filter(([d])=>d<o._slot));}
   else t.overrides[o._slot]=null;return s;
  }
+ // Conflict pairs include only unfinished occurrences, clipped to the selected day.
+ function conflicts(s,d){
+  const blocks=[];
+  for(const [date,offset] of [[shift(d,-1),-1440],[d,0]]){
+   for(const task of onDate(s,date)){
+    if(task.done||!task.time)continue;
+    const start=minutes(task.time)+offset,end=start+(task.duration||1);
+    if(end>0&&start<1440)blocks.push({task,start:Math.max(0,start),end:Math.min(1440,end)});
+   }
+  }
+  const pairs=[];
+  for(let i=0;i<blocks.length;i++)for(let j=i+1;j<blocks.length;j++){
+   const a=blocks[i],b=blocks[j],start=Math.max(a.start,b.start),end=Math.min(a.end,b.end);
+   if(start<end)pairs.push({a:a.task,b:b.task,start,end,minutes:end-start});
+  }
+  return pairs;
+ }
+ // Only explicitly selected, still-open occurrences may move; never change a whole series.
+ function replan(s,changes){
+  const seen=new Set();
+  for(const item of changes){
+   const o=item.original,k=JSON.stringify([o._origin,o._slot]);
+   need(!seen.has(k),'Doppelte Aufgabe');seen.add(k);
+   const base=s.tasks.find(t=>t.id===o._origin);
+   const live=base&&occurrence(base,o._slot);
+   need(live&&!live.done&&JSON.stringify(live)===JSON.stringify(o),'Aufgaben wurden inzwischen geändert. Bitte neu öffnen.');
+   need(validDate(item.date)&&isClock(item.time),'Ungültige neue Zeit');
+  }
+  for(const item of changes)change(s,item.original,{date:item.date,time:item.time},'one');
+  return s;
+ }
  function applyTemplate(s,t,d,{automatic=false}={}){
   const key=t.id+'@'+d;if(Object.hasOwn(s.templateRuns,key))return s;
   if(automatic&&(d<t.start||!t.days.includes(weekday(d))))return s;
@@ -126,5 +157,5 @@ const PlannerCore = (function createPlannerCore(){
   }
   if(cursor<end)out.push({start:cursor,end});return out;
  }
- return {initial,migrate,normalizeTask,dateKey,validDate,shift,weekday,monday,minutes,clock,uid,onDate,inbox,change,remove,applyTemplate,reconcile,plannedCount,overdue,gaps,matches,occurrence};
+ return {initial,migrate,normalizeTask,dateKey,validDate,shift,weekday,monday,minutes,clock,uid,onDate,inbox,change,remove,applyTemplate,reconcile,plannedCount,overdue,gaps,matches,occurrence,conflicts,replan};
 })();
