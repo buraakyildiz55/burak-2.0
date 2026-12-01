@@ -74,11 +74,22 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await conflict.getByRole('button',{name:'Als offen markieren',exact:true}).click();await p.locator('.p-conflict').waitFor();
   // Drag the task to the completed 08:00 task block and verify preview + saved time.
   const destination=p.locator('.p-task').filter({has:p.getByText('Alte Aufgabe',{exact:true})});
-  await conflict.scrollIntoViewIfNeeded();await destination.scrollIntoViewIfNeeded();
-  const handle=await conflict.locator('.p-drag').boundingBox(), target=await destination.boundingBox();
-  assert.ok(handle&&target);
-  await p.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
-  await p.mouse.down();await p.mouse.move(target.x+12,target.y+2,{steps:10});
+  // Keep the real mobile viewport and ensure the drag starts on the actual handle.
+  const dragHandle=conflict.locator('.p-drag');
+  await dragHandle.scrollIntoViewIfNeeded();
+  await dragHandle.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+  await dragHandle.click({trial:true});
+  const handle=await dragHandle.boundingBox();assert.ok(handle);
+  const sx=handle.x+handle.width/2,sy=handle.y+handle.height/2;
+  assert.equal(await dragHandle.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x:sx,y:sy}),true,'drag start must hit the handle');
+  await p.mouse.move(sx,sy);await p.mouse.down();await p.mouse.move(sx-20,sy,{steps:4});
+  await p.locator('.p-drag-preview').waitFor();
+  // Scroll without releasing the pointer, then measure the target at its actual position.
+  await destination.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+  const target=await destination.boundingBox();assert.ok(target);
+  const tx=target.x+12,ty=target.y+2;
+  assert.equal(await destination.evaluate((el,{x,y})=>el.contains(document.elementFromPoint(x,y)),{x:tx,y:ty}),true,'drop must hit the target');
+  await p.mouse.move(tx,ty,{steps:10});
   await p.locator('.p-drag-preview').waitFor();
   assert.match(await p.locator('.p-drag-preview').innerText(),/08:00/);
   await p.mouse.up();await p.locator('.p-drag-preview').waitFor({state:'detached'});
