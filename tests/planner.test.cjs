@@ -28,7 +28,7 @@ assert.throws(()=>C.migrate({...old,tasks:[{...old.tasks[0],date:'2026-02-31'}]}
 assert(read('app.js').includes("indexedDB.open('burak2',1)"));
 assert(read('app.js').includes("store.put(next,'state')"));assert(read('app.js').includes("store.get('state')"));
 for(const p of ['app.js','planner-core.js','planner-ui.js','style.css','manifest.webmanifest'])assert(read('sw.js').includes("'./"+p+"'"));
-assert(read('app.js').includes("APP_VERSION='0.3.1'"));assert(read('sw.js').includes('burak2-shell-v0.3.1'));assert(read('sw.js').includes("version:'0.3.1'"));
+assert(read('app.js').includes("APP_VERSION='0.4.0'"));assert(read('sw.js').includes('burak2-shell-v0.4.0'));assert(read('sw.js').includes("version:'0.4.0'"));
 console.log('Planner model and integration assertions passed. Real browser/device tests are separate.');
 
 const a=C.initial();
@@ -53,3 +53,27 @@ assert.deepEqual(C.gaps([{time:'20:00',duration:20}],360,600),[{start:360,end:60
 const bad=JSON.parse(JSON.stringify(a));bad.tasks.find(t=>t.repeat).overrides['2026-12-03']={id:'forged'};
 assert.throws(()=>C.migrate(bad));
 console.log('Additional recurrence, template, validation and gap regressions passed.');
+
+const conflictState=C.initial();
+const first=mk({title:'A',time:'09:00',duration:60}),second=mk({title:'B',time:'09:30',duration:60}),third=mk({title:'C',time:'10:15',duration:30}),night=mk({title:'Nacht',date:'2026-11-30',time:'23:30',duration:90}),morning=mk({title:'Morgen',time:'00:30',duration:30});
+conflictState.tasks.push(first,second,third,night,morning);
+const pairs=()=>C.conflicts(conflictState,'2026-12-01');
+assert.equal(pairs().length,3);
+assert.equal(pairs().find(x=>x.a.title==='A'&&x.b.title==='B').minutes,30);
+assert.equal(pairs().find(x=>x.a.title==='Nacht').minutes,30);
+const live=id=>C.onDate(conflictState,'2026-12-01').find(x=>x.id===id);
+C.change(conflictState,live(first.id),{done:true});assert.equal(pairs().length,2);
+C.change(conflictState,live(first.id),{done:false});assert.equal(pairs().length,3);
+C.change(conflictState,C.onDate(conflictState,'2026-11-30')[0],{done:true});assert.equal(pairs().length,2);
+const original=live(first.id);
+C.replan(conflictState,[{original,date:'2026-12-02',time:'11:00'}]);
+assert.equal(C.onDate(conflictState,'2026-12-02')[0].title,'A');
+assert.equal(live(second.id).time,'09:30');
+assert.throws(()=>C.replan(conflictState,[{original,date:'2026-12-03',time:'11:00'}]));
+const seriesState=C.initial();const recurring=mk({repeat:{kind:'daily',interval:1,days:[],until:null}});seriesState.tasks.push(recurring);
+const occ=C.onDate(seriesState,'2026-12-01')[0];C.replan(seriesState,[{original:occ,date:'2026-12-01',time:'08:00'}]);
+assert.equal(C.onDate(seriesState,'2026-12-01')[0].time,'08:00');assert.equal(C.onDate(seriesState,'2026-12-02')[0].time,'07:00');
+C.change(seriesState,C.onDate(seriesState,'2026-12-01')[0],{done:true});
+assert.throws(()=>C.replan(seriesState,[{original:C.onDate(seriesState,'2026-12-01')[0],date:'2026-12-02',time:'08:00'}]));
+assert.deepEqual(C.migrate(JSON.parse(JSON.stringify(seriesState))),seriesState);
+console.log('V0.4.0 exact conflict pairs, midnight, reopen, batch edits and recurrence passed.');
