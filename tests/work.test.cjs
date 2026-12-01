@@ -19,3 +19,15 @@ assert.equal(W.search(w,'Frage').length,1);
 assert.throws(()=>W.migrate({version:1,exams:[],library:[{}]}));
 assert.throws(()=>W.migrate({version:2,exams:[],library:[]}));
 console.log('WorkCore: Grundlagen-Tests bestanden');
+
+const fs=require('node:fs'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const P=new Function(read('planner-core.js')+'\nreturn PlannerCore;')();
+const validate=new Function('PlannerCore','WorkCore','return '+read('app.js').match(/function validate\(s\)\{[^\n]+\}/)[0])(P,W);
+const old={...P.initial(),theme:'light',notes:[{id:'old-note',title:'Bestehend',body:'Unverändert',date:'2026-12-01'}]};
+const migrated=validate(old);
+assert.deepEqual(migrated.notes,old.notes);assert.equal(migrated.theme,'light');assert.deepEqual(migrated.work,W.initial());assert.deepEqual(migrated.tasks,old.tasks);
+W.addExam(migrated.work,{title:'Prüfung',subject:'Technik',date:'2027-01-15'});
+const round=validate(JSON.parse(JSON.stringify(migrated)));
+assert.equal(round.work.exams.length,1);assert.deepEqual(round.notes,old.notes);assert.deepEqual(P.migrate(round).work,round.work);
+console.log('WorkCore: Migration und Backup-Rundlauf bestanden');

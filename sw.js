@@ -1,7 +1,7 @@
 'use strict';
 // Change CACHE and RELEASE for every published application release.
-const CACHE='burak2-shell-v0.5.0-dev1';
-const RELEASE={type:'RELEASE',version:'0.4.0',notes:'Getrennte Heute-/Planungsansichten, konkrete Zeitkonflikte, Umplanung, Apple-Übergabe, Aktualisieren und Notizkopie.'};
+const CACHE='burak2-shell-v0.5.0-dev.1';
+const RELEASE={type:'RELEASE',version:'0.5.0-dev.1',notes:'Entwicklungsstand: lokaler Beruf-Lernbaustein; keine Produktionsfreigabe.'};
 const ASSETS=['./','./index.html','./style.css','./app.js','./planner-core.js','./planner-ui.js','./work-core.js','./work-ui.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 const shell=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
