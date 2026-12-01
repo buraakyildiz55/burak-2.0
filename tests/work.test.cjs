@@ -58,3 +58,21 @@ W.grants(short,shortId,'https://example.workers.dev',['a'.repeat(64)]);assert.eq
 const copyId=W.restoreExam(short,W.exam(short,shortId));assert.equal(W.exam(short,copyId).aiGrants.length,0);
 W.grants(short,shortId,'https://example.workers.dev',[]);assert.equal(W.exam(short,shortId).aiGrants.length,0);
 console.log('Short-deadline plan and local AI privacy model passed.');
+
+const mixed=W.initial(),mixedId=W.addExam(mixed,{title:'Gemischt',subject:'Wirtschaft',date:'2027-01-02'});
+W.editExam(mixed,mixedId,{topics:['A','B'],priorityTopics:['B']});
+const open=W.addItem(mixed,mixedId,{kind:'question',title:'Erkläre A',answer:'Musterantwort A',topic:'A',points:4});
+const mc=W.addItem(mixed,mixedId,{kind:'choice',title:'Wähle B',answer:'Zwei',options:['Eins','Zwei'],keys:[1],topic:'B',points:2});
+W.phase(mixed,mixedId,'learn');W.start(mixed,mixedId,false,'mock','all',1,1000);
+assert.equal(W.submitOpenMock(mixed,mixedId,open,'Meine Antwort',2000),true);
+assert.equal(W.submit(mixed,mixedId,mc,[1],3000),true);
+assert.equal(W.score(W.exam(mixed,mixedId)).pending,1);
+W.reviewMock(mixed,mixedId,open,3,4000);assert.equal(W.score(W.exam(mixed,mixedId)).points,5);assert.equal(W.score(W.exam(mixed,mixedId)).pending,0);
+assert.equal(W.stats(W.exam(mixed,mixedId)).attempts,2);
+W.start(mixed,mixedId,false,'learn');assert.equal(W.exam(mixed,mixedId).history.length,1);
+W.makePlan(mixed,mixedId,'2027-01-01',60);assert.equal(W.exam(mixed,mixedId).plan[0].blocks[0].topic,'B');
+W.addItem(mixed,mixedId,{kind:'question',title:'Erkläre A',answer:'Andere Lösung',topic:'A'});
+assert.equal(W.conflicts(W.exam(mixed,mixedId)).length,1);assert.ok(W.offlineSearch(mixed,mixedId,'Musterantwort').length);
+const bad=JSON.parse(JSON.stringify(mixed));bad.exams[0].session.results=[{id:bad.exams[0].session.ids[0],correct:true,points:'<img>',max:4,submitted:''}];bad.exams[0].session.index=1;assert.throws(()=>W.migrate(bad),/Bewertung/);
+W.chat(mixed,mixedId,'assistant','Lokal');W.clearChat(mixed,mixedId);assert.equal(W.exam(mixed,mixedId).chat.length,0);
+console.log('Mixed mock exam, partial credit, review, priority, conflicts and local search passed.');
