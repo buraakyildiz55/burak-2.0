@@ -59,7 +59,7 @@ const PlannerUI = (function createPlannerUI(){
   const todayPage=page==='today', overview=mode==='overview';
   const heading=todayPage?'Mein Tag':overview?'Planung':({day:'Tagesplanung',week:'Wochenplanung',month:'Monatskalender',inbox:'Posteingang',overdue:'Überfällig',templates:'Tagesvorlagen',categories:'Kategorien'}[mode]||'Planung');
   const top=todayPage?`<div class="p-today-links">${button('plan-day','In Planung öffnen','class="small"')}${button('inbox','Posteingang','class="small"')}${button('overdue','Überfällig','class="small"')}</div>`:overview?'':`<div class="p-subnav">${button('overview','‹ Planung','class="small"')}${button('today','Heute','class="small"')}</div>`;
-  main.innerHTML=`<section class="${todayPage?'p-today-screen':'p-plan-screen'}"><div class="row"><div><div class="muted">${E(overview?monthLabel(selected):formatDate(selected))}</div><h2>${heading}</h2></div></div>${top}${!todayPage&&mode==='day'?week():''}${content}</section><button class="p-add primary" data-p="add" aria-label="Neue Aufgabe">+</button>`;
+  main.innerHTML=`<section class="${todayPage?'p-today-screen':'p-plan-screen'}"><div class="row"><div><div class="muted">${E(overview?monthLabel(selected):formatDate(selected))}</div><h2>${heading}</h2></div></div>${top}${lastPlanUndo?button('undo-plan','Letzte Umplanung rückgängig','class="settings-btn"'):''}${!todayPage&&mode==='day'?week():''}${content}</section><button class="p-add primary" data-p="add" aria-label="Neue Aufgabe">+</button>`;
 
  }
  function navigate(d){page='plan';selected=d;mode='day';render();sync();}
@@ -118,7 +118,7 @@ const PlannerUI = (function createPlannerUI(){
   if(c)$('#p-delete').onclick=async()=>{if(confirm('Kategorie löschen? Aufgaben bleiben erhalten.')){try{await commit(s=>{s.categories=s.categories.filter(x=>x.id!==c.id);for(const t of [...s.tasks,...s.templates.flatMap(v=>v.tasks)]){if(t.categoryId===c.id)t.categoryId='';for(const v of Object.values(t.overrides||{}))if(v?.categoryId===c.id)v.categoryId='';}return s;});modal.close();}catch{}}};
   modal.showModal();
  }
- function templates(){return `<div class="row"><h3>Tagesvorlagen</h3>${button('tpl-add','Tag als Vorlage')}</div>${state.templates.map(t=>`<div class="card"><div class="row"><strong>${E(t.name)}</strong>${button('tpl-edit','Bearbeiten',`data-id="${E(t.id)}"`)}</div><p>${t.tasks.length} Aufgaben · ${t.days.length?t.days.map(i=>weekDays[i]).join(', '):'Manuell'}</p><div class="row">${button('tpl-apply','Anwenden',`data-id="${E(t.id)}"`)}${button('tpl-copy','Duplizieren',`data-id="${E(t.id)}"`)}</div></div>`).join('')||'<div class="empty">Plane einen Tag und speichere ihn als Vorlage.</div>'}`;}
+ function templates(){return `<div class="row"><h3>Tagesvorlagen</h3>${button('tpl-add','Tag als Vorlage')}</div><p>Speichere einen Tagesablauf und plane ihn manuell oder automatisch an gewählten Wochentagen ein. Bereits geplante Aufgaben bleiben erhalten.</p>${state.templates.map(t=>`<div class="card"><div class="row"><strong>${E(t.name)}</strong>${button('tpl-edit','Bearbeiten',`data-id="${E(t.id)}"`)}</div><p>${t.tasks.length} Aufgaben · ${t.days.length?t.days.map(i=>weekDays[i]).join(', '):'Manuell'}</p><div class="row">${button('tpl-apply','Anwenden',`data-id="${E(t.id)}"`)}${button('tpl-copy','Duplizieren',`data-id="${E(t.id)}"`)}</div></div>`).join('')||'<div class="empty">Plane einen Tag und speichere ihn als Vorlage.</div>'}`;}
  function editTemplate(t){
   const items=t?t.tasks:C.onDate(state,selected).map(o=>{const {_origin,_slot,...x}=o;return {...x,id:C.uid(),date:null,done:false,repeat:null,overrides:{},subtasks:x.subtasks.map(a=>({...a,done:false}))};});
   $('#modal-title').textContent=t?'Tagesvorlage bearbeiten':'Tag als Vorlage speichern';
@@ -136,6 +136,65 @@ const PlannerUI = (function createPlannerUI(){
    await commit(s=>{for(let d=f.from;d<=f.to;d=D(d,1))C.applyTemplate(s,t,d);return s;});return true;};
   modal.showModal();
  }
+ function replanDay(){
+  const date=selected, originals=C.onDate(state,date).filter(t=>!t.done);
+  if(!originals.length){toast('Keine offenen Aufgaben zum Umplanen.');return;}
+  let preview=null;
+  $('#modal-title').textContent='Tag umplanen';
+  $('#fields').innerHTML=`<p>${E(formatDate(date))} · Erledigte Aufgaben bleiben unverändert. Entferne den Haken bei festen Terminen.</p><div class="p-replan-tools"><label>Gemeinsam verschieben (Minuten)<input type="number" id="p-shift" min="-10080" max="10080" step="1" value="30"></label><button type="button" id="p-shift-apply">Zeit verschieben</button><button type="button" id="p-tomorrow">Auf morgen</button></div><div class="p-replan-list">${originals.map((o,i)=>`<section class="p-replan-row"><label><input type="checkbox" name="rp-pick" value="${i}" checked> ${E(o.title)}</label><div class="p-replan-dates"><label>Neuer Tag<input type="date" name="rp-date-${i}" required value="${E(o.date)}"></label><label>Neue Uhrzeit<input type="time" name="rp-time-${i}" value="${E(o.time)}"></label></div><small>Bisher: ${E(o.time||'Flexibel')} · ${o.duration?fmtDur(o.duration):'Ohne Dauer'}</small></section>`).join('')}</div><button type="button" class="settings-btn" id="p-preview-plan">Vorschau anzeigen</button><div id="p-plan-preview" aria-live="polite"></div><p class="muted">Apple-Erinnerungen werden nicht automatisch mit verschoben.</p>`;
+  const f=$('#fields'), out=$('#p-plan-preview');
+  const get=(i,type)=>f.querySelector('[name="rp-'+type+'-'+i+'"]');
+  const rows=()=>Array.from(f.querySelectorAll('[name=rp-pick]')).filter(n=>n.checked).map(n=>Number(n.value));
+  function invalidate(){preview=null;out.textContent='';}
+  function changes(){return rows().map(i=>({original:originals[i],date:get(i,'date').value,time:get(i,'time').value})).filter(v=>v.date!==v.original.date||v.time!==v.original.time);}
+  f.addEventListener('input',invalidate);f.addEventListener('change',invalidate);
+  // These handlers live on the dialog body, which is reused; remove them when it closes.
+  modal.addEventListener('close',()=>{f.removeEventListener('input',invalidate);f.removeEventListener('change',invalidate);},{once:true});
+  $('#p-shift-apply').onclick=()=>{
+   const n=Number($('#p-shift').value);
+   if(!Number.isInteger(n)||Math.abs(n)>10080){toast('Bitte ganze Minuten zwischen -10080 und 10080 eingeben.');return;}
+   for(const i of rows()){const d=get(i,'date'),t=get(i,'time');if(!C.validDate(d.value)||!t.value)continue;const sum=C.minutes(t.value)+n;d.value=D(d.value,Math.floor(sum/1440));t.value=C.clock((sum%1440+1440)%1440);}invalidate();
+  };
+  $('#p-tomorrow').onclick=()=>{for(const i of rows())get(i,'date').value=D(date,1);invalidate();};
+  function showPreview(){
+   try{
+    const edits=changes();if(!edits.length){toast('Keine Änderungen ausgewählt.');return false;}
+    const simulation=C.replan(structuredClone(state),edits);
+    const dates=[...new Set([date,...edits.map(v=>v.date),...edits.map(v=>D(v.date,1))])];
+    const conflicts=dates.flatMap(d=>C.conflicts(simulation,d).map(p=>({...p,date:d})));
+    preview=JSON.stringify(edits);
+    out.innerHTML=`<div class="card"><strong>${edits.length} Änderungen</strong>${edits.map(v=>`<p>${E(v.original.title)}: ${E(labelDate(v.original.date))} ${E(v.original.time||'Flexibel')} → ${E(labelDate(v.date))} ${E(v.time||'Flexibel')}</p>`).join('')}${conflicts.length?`<div class="p-conflict"><strong>Offene Überschneidungen nach der Umplanung:</strong>${conflicts.map(p=>`<p>${E(labelDate(p.date))} · ${E(p.a.title)} ↔ ${E(p.b.title)} · ${p.minutes} Min.</p>`).join('')}</div>`:'<p class="green">Keine offenen Überschneidungen im geprüften Zeitraum.</p>'}<p>Mit Speichern übernehmen.</p></div>`;
+    return true;
+   }catch(e){toast(e.message);return false;}
+  }
+  $('#p-preview-plan').onclick=showPreview;
+  editorAction=async()=>{
+   const edits=changes();if(!preview||preview!==JSON.stringify(edits)){showPreview();return false;}
+   let undo;
+   await commit(s=>{
+    const ids=new Set(edits.map(v=>v.original._origin));
+    const before=structuredClone(s.tasks.filter(t=>ids.has(t.id)));
+    C.replan(s,edits);
+    undo={before,after:structuredClone(s.tasks.filter(t=>ids.has(t.id)))};
+    return s;
+   });
+   lastPlanUndo=undo;render();return true;
+  };
+  modal.showModal();
+ }
+ async function undoPlan(){
+  if(!lastPlanUndo)return;
+  const snapshot=lastPlanUndo;
+  if(!confirm('Letzte Umplanung rückgängig machen?'))return;
+  try{
+   await commit(s=>{
+    const current=s.tasks.filter(t=>snapshot.after.some(v=>v.id===t.id));
+    if(JSON.stringify(current)!==JSON.stringify(snapshot.after))throw Error('Aufgaben wurden inzwischen geändert.');
+    s.tasks=s.tasks.map(t=>snapshot.before.find(v=>v.id===t.id)||t);return s;
+   });
+   lastPlanUndo=null;render();toast('Umplanung rückgängig gemacht');
+  }catch{toast('Rückgängig nicht möglich: Aufgaben wurden inzwischen geändert.');}
+ }
  function move(o,date,time=o.time){if(o.date===date&&o.time===time)return;commit(s=>C.change(s,o,{date,time},'one')).catch(()=>{});}
  function event(e){
   const b=e.target.closest('button[data-p]');if(!b)return;
@@ -144,6 +203,7 @@ const PlannerUI = (function createPlannerUI(){
   if(a==='date')navigate(b.dataset.date);
   else if(a==='today'){page='today';selected=day();mode='day';render();sync();}
   else if(a==='replan')replanDay();
+  else if(a==='undo-plan')undoPlan();
   else if(a==='prevweek'||a==='nextweek'){selected=D(selected,a==='prevweek'?-7:7);render();sync();}
   else if(a==='prevmonth'||a==='nextmonth'){const d=new Date(selected.slice(0,7)+'-01T12:00:00');d.setMonth(d.getMonth()+(a==='prevmonth'?-1:1));selected=C.dateKey(d);render();sync();}
   else if(a==='add')open();
@@ -234,9 +294,23 @@ const PlannerUI = (function createPlannerUI(){
   main.addEventListener('pointercancel',cancelDrag);
   main.addEventListener('lostpointercapture',cancelDrag);
   window.addEventListener('blur',()=>{const d=drag;drag=null;clearDrag(d);});
-  let swipe=null;main.addEventListener('touchstart',e=>{if(e.touches.length===1&&!e.target.closest('button,input,textarea,select'))swipe={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
-  main.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
-  main.addEventListener('touchend',e=>{if(!swipe)return;const d=e.changedTouches[0],x=d.clientX-swipe.x,y=d.clientY-swipe.y;swipe=null;if(page==='plan'&&mode==='day'&&Math.abs(x)>75&&Math.abs(x)>Math.abs(y)*1.5)navigate(D(selected,x<0?1:-1));},{passive:true});
+  let swipe=null;
+  document.addEventListener('touchstart',e=>{
+   if(e.touches.length!==1||modal.open||drag||e.target.closest('button,input,textarea,select,dialog,nav'))return;
+   swipe={x:e.touches[0].clientX,y:e.touches[0].clientY,top:window.scrollY<=1,pulling:false};
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+   if(!swipe||!swipe.top||drag||modal.open||e.touches.length!==1)return;
+   const d=e.touches[0],x=d.clientX-swipe.x,y=d.clientY-swipe.y;
+   if(y>25&&y>Math.abs(x)*1.5){swipe.pulling=true;if(e.cancelable)e.preventDefault();}
+  },{passive:false});
+  document.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
+  document.addEventListener('touchend',e=>{
+   if(!swipe)return;const d=e.changedTouches[0],x=d.clientX-swipe.x,y=d.clientY-swipe.y,started=swipe;swipe=null;
+   if(drag||modal.open)return;
+   if(started.top&&started.pulling&&y>80&&y>Math.abs(x)*1.5){refreshLocal();return;}
+   if(page==='plan'&&mode==='day'&&Math.abs(x)>75&&Math.abs(x)>Math.abs(y)*1.5)navigate(D(selected,x<0?1:-1));
+  },{passive:true});
   timer=setInterval(()=>{if(document.visibilityState!=='visible')return;if(!modal.open&&!drag){if(page==='today'&&selected!==day()&&selected===lastToday)selected=day();lastToday=day();sync();if((page==='today'||page==='plan')&&mode==='day')render();}reminders();},30000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){sync();reminders();}});
   sync();reminders();
