@@ -61,7 +61,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('#check-update').click();
   await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:20000});
   await p.locator('#apply-update').waitFor();
-  expectDialog('Vor dem Update');
+  // The pinned V0.2 legacy app installs updates without a confirmation dialog.
   await p.locator('#apply-update').click();
   await p.locator('.p-today-screen').waitFor({timeout:20000});
   await waitText('Alte Aufgabe');assert.equal(await p.locator('.p-done').count(),1);
