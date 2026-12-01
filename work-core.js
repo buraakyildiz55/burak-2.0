@@ -10,11 +10,23 @@ const WorkCore=(()=>{
  const ids=a=>Array.isArray(a)&&a.every(x=>obj(x)&&required(x.id))&&new Set(a.map(x=>x.id)).size===a.length;
  const initial=()=>({version:1,exams:[],library:[]});
  const phases=['collect','prepare','learn','simulate','archive'];
- const kinds=['note','summary','card','question'];
+ const kinds=['note','summary','card','question','choice','numeric'];
+ const quiz=i=>['card','question','choice','numeric'].includes(i.kind);
+ const objective=i=>['choice','numeric'].includes(i.kind);
+ const levels=['easy','medium','hard'];
+ const normalize=s=>String(s??'').trim().normalize('NFC').toLocaleLowerCase('de');
+ function number(v){const s=String(v??'').trim();return /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(s)?Number(s.replace(',','.')):NaN;}
  function validateItem(i){
   need(obj(i)&&required(i.id)&&kinds.includes(i.kind)&&required(i.title)&&txt(i.body)&&txt(i.answer)&&txt(i.source,2000)&&txt(i.topic,200),'Ungültiger Lerninhalt');
-  if(['card','question'].includes(i.kind))need(required(i.answer,200000),'Musterantwort fehlt');
+  if(quiz(i))need(required(i.answer,200000),'Musterantwort fehlt');
   need(Number.isInteger(i.attempts)&&i.attempts>=0&&Number.isInteger(i.correct)&&i.correct>=0&&i.correct<=i.attempts,'Ungültiger Lernstand');
+  i.level??='medium';i.points??=1;i.checked??='';i.streak??=0;i.due??=null;i.last??=null;
+  need(levels.includes(i.level)&&Number.isInteger(i.points)&&i.points>=1&&i.points<=100&&txt(i.checked,100)&&Number.isInteger(i.streak)&&i.streak>=0&&i.streak<=10000&&(i.due===null||Number.isFinite(i.due))&&(i.last===null||typeof i.last==='boolean'),'Ungültige Lerndetails');
+  if(i.kind==='choice'){
+   need(Array.isArray(i.options)&&i.options.length>=2&&i.options.length<=8&&i.options.every(x=>required(x,2000))&&new Set(i.options.map(normalize)).size===i.options.length,'Ungültige Antwortoptionen');
+   need(Array.isArray(i.keys)&&i.keys.length>0&&i.keys.length<i.options.length&&new Set(i.keys).size===i.keys.length&&i.keys.every(n=>Number.isInteger(n)&&n>=0&&n<i.options.length),'Ungültige richtige Antworten');
+  }
+  if(i.kind==='numeric')need(Number.isFinite(i.number)&&Number.isFinite(i.tolerance)&&i.tolerance>=0&&txt(i.unit,100),'Ungültige Rechenlösung');
   return i;
  }
  function migrate(w){
@@ -23,26 +35,83 @@ const WorkCore=(()=>{
   for(const e of w.exams){
    need(required(e.title)&&required(e.subject)&&validDate(e.date)&&txt(e.instructions)&&txt(e.aids,2000)&&phases.includes(e.phase)&&ids(e.items)&&txt(e.result,200)&&txt(e.created,100),'Ungültige Prüfung');
    for(const i of e.items)validateItem(i);
-   need(e.session===null||obj(e.session)&&Array.isArray(e.session.ids)&&e.session.ids.length>0&&new Set(e.session.ids).size===e.session.ids.length&&e.session.ids.every(id=>e.items.some(i=>i.id===id&&['card','question'].includes(i.kind)))&&Number.isInteger(e.session.index)&&e.session.index>=0&&e.session.index<=e.session.ids.length&&Array.isArray(e.session.results)&&e.session.results.length===e.session.index&&e.session.results.every((r,j)=>obj(r)&&r.id===e.session.ids[j]&&typeof r.correct==='boolean'),'Ungültige Lerneinheit');
+   e.minutes??=60;e.plan??=[];e.topics??=[];
+   need(Number.isInteger(e.minutes)&&e.minutes>=5&&e.minutes<=720&&Array.isArray(e.topics)&&e.topics.every(t=>required(t,200))&&Array.isArray(e.plan)&&e.plan.every(p=>obj(p)&&validDate(p.date)&&required(p.topic)&&Number.isInteger(p.minutes)&&p.minutes>=0&&typeof p.done==='boolean'),'Ungültiger Lernplan');
+   if(e.session!==null){
+    const s=e.session;
+    need(obj(s)&&Array.isArray(s.ids)&&s.ids.length>0&&new Set(s.ids).size===s.ids.length&&s.ids.every(id=>e.items.some(i=>i.id===id&&quiz(i)))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length&&Array.isArray(s.results)&&s.results.length===s.index&&s.results.every((r,j)=>obj(r)&&r.id===s.ids[j]&&typeof r.correct==='boolean'),'Ungültige Lerneinheit');
+    s.id??=uid();s.mode??='learn';s.draft??='';s.deadline??=null;
+    need(required(s.id)&&['learn','mock'].includes(s.mode)&&txt(s.draft,20000)&&(s.deadline===null||Number.isFinite(s.deadline)),'Ungültiger Sitzungsentwurf');
+   }
   }
   for(const i of w.library)validateItem(i);
   return w;
  }
  function exam(w,id){const e=w.exams.find(e=>e.id===id);need(e,'Prüfung nicht gefunden');return e;}
  function addExam(w,data){
-  const e={id:uid(),title:data.title.trim(),subject:data.subject.trim(),date:data.date,instructions:data.instructions||'',aids:data.aids||'',phase:'collect',items:[],session:null,result:'',created:now()};
+  const e={id:uid(),title:data.title.trim(),subject:data.subject.trim(),date:data.date,instructions:data.instructions||'',aids:data.aids||'',phase:'collect',items:[],session:null,result:'',created:now(),minutes:60,plan:[],topics:[]};
   w.exams.push(e);migrate(w);return e.id;
  }
- function editExam(w,id,data){const e=exam(w,id);for(const k of ['title','subject','date','instructions','aids','result'])if(Object.hasOwn(data,k))e[k]=data[k];migrate(w);}
+ function editExam(w,id,data){const e=exam(w,id);for(const k of ['title','subject','date','instructions','aids','result','minutes','topics'])if(Object.hasOwn(data,k))e[k]=data[k];migrate(w);}
  function phase(w,id,p){need(phases.includes(p),'Ungültige Phase');const e=exam(w,id);e.phase=p;migrate(w);}
- function addItem(w,id,data){const e=exam(w,id);const i={id:uid(),kind:data.kind,title:data.title.trim(),body:data.body||'',answer:data.answer||'',topic:data.topic||'',source:data.source||'',attempts:0,correct:0};validateItem(i);e.items.push(i);return i.id;}
- function editItem(w,id,itemId,data){const i=exam(w,id).items.find(x=>x.id===itemId);need(i,'Lerninhalt fehlt');for(const k of ['title','body','answer','source','topic'])if(Object.hasOwn(data,k))i[k]=data[k];validateItem(i);}
+ function makeItem(data){
+  const i={id:uid(),kind:data.kind,title:String(data.title??'').trim(),body:data.body||'',answer:data.answer||'',topic:data.topic||'',source:data.source||'',level:data.level||'medium',points:data.points??1,checked:data.checked||'',attempts:0,correct:0,streak:0,due:null,last:null};
+  if(i.kind==='choice'){i.options=data.options;i.keys=data.keys;}
+  if(i.kind==='numeric'){i.number=data.number;i.tolerance=data.tolerance??0;i.unit=data.unit||'';}
+  return validateItem(i);
+ }
+ function addItem(w,id,data){const e=exam(w,id),i=makeItem(data);e.items.push(i);return i.id;}
+ function editItem(w,id,itemId,data){const i=exam(w,id).items.find(x=>x.id===itemId);need(i,'Lerninhalt fehlt');for(const k of ['title','body','answer','source','topic','level','points','checked','options','keys','number','tolerance','unit'])if(Object.hasOwn(data,k))i[k]=data[k];validateItem(i);}
  function removeItem(w,id,itemId){const e=exam(w,id);e.items=e.items.filter(x=>x.id!==itemId);if(e.session?.ids.includes(itemId))e.session=null;}
  function keepItem(w,id,itemId){const i=exam(w,id).items.find(x=>x.id===itemId);need(i,'Lerninhalt fehlt');if(!w.library.some(x=>x.origin===i.id))w.library.push({...i,id:uid(),origin:i.id,subject:exam(w,id).subject});migrate(w);}
- function start(w,id,weakOnly=false){const e=exam(w,id);need(!['collect','prepare','archive'].includes(e.phase),'Zuerst Lernphase starten');const items=e.items.filter(x=>['card','question'].includes(x.kind)&&(!weakOnly||!x.attempts||x.correct<x.attempts));need(items.length,'Keine passenden Lernfragen');items.sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1));e.session={ids:items.map(x=>x.id),index:0,results:[]};}
- function grade(w,id,itemId,correct){const e=exam(w,id),s=e.session;need(s&&s.ids[s.index]===itemId&&typeof correct==='boolean','Frage nicht mehr aktuell');const i=e.items.find(x=>x.id===itemId);need(i,'Frage fehlt');i.attempts++;if(correct)i.correct++;s.results.push({id:itemId,correct});s.index++;migrate(w);}
- function stats(e){const items=e.items.filter(i=>['card','question'].includes(i.kind)),attempts=items.reduce((s,i)=>s+i.attempts,0),correct=items.reduce((s,i)=>s+i.correct,0);return {total:items.length,seen:items.filter(i=>i.attempts).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):null};}
+ function transfer(w,id,itemId){const i=w.library.find(x=>x.id===itemId);need(i,'Bibliotheksinhalt fehlt');return addItem(w,id,i);}
+ function start(w,id,weakOnly=false,mode='learn',level='all',minutes=30,at=Date.now()){
+  const e=exam(w,id);need(!['collect','prepare','archive'].includes(e.phase),'Zuerst Lernphase starten');need(['learn','mock'].includes(mode)&&(level==='all'||levels.includes(level)),'Ungültiger Lernmodus');
+  if(mode==='mock')need(Number.isInteger(minutes)&&minutes>=1&&minutes<=240,'Prüfungsdauer 1–240 Minuten');
+  const items=e.items.filter(x=>quiz(x)&&(mode!=='mock'||objective(x))&&(level==='all'||x.level===level)&&(!weakOnly||!x.attempts||x.correct<x.attempts||x.last===false||x.due!==null&&x.due<=at));
+  need(items.length,'Keine passenden Lernfragen');
+  items.sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1));
+  e.session={id:uid(),ids:items.map(x=>x.id),index:0,results:[],mode,draft:'',deadline:mode==='mock'?at+minutes*60000:null};return e.session;
+ }
+ function grade(w,id,itemId,correct,submitted='',at=Date.now()){
+  const e=exam(w,id),s=e.session;need(s&&s.ids[s.index]===itemId&&typeof correct==='boolean','Frage nicht mehr aktuell');const i=e.items.find(x=>x.id===itemId);need(i,'Frage fehlt');
+  i.attempts++;if(correct)i.correct++;i.last=correct;i.streak=correct?i.streak+1:0;i.due=at+(correct?Math.min(30,2**Math.min(5,i.streak-1)):0)*86400000;
+  s.results.push({id:itemId,correct,submitted:String(submitted).slice(0,20000),points:correct?i.points:0,max:i.points});s.index++;s.draft='';migrate(w);
+ }
+ function evaluate(i,answer){
+  if(i.kind==='choice'){const a=Array.isArray(answer)?answer:[];return a.length===i.keys.length&&new Set(a).size===a.length&&a.every(k=>i.keys.includes(k));}
+  if(i.kind==='numeric'){const v=number(answer);return Number.isFinite(v)&&Math.abs(v-i.number)<=i.tolerance+Number.EPSILON*Math.max(1,Math.abs(i.number))*4;}
+  return null;
+ }
+ function submit(w,id,itemId,answer,at=Date.now()){
+  const e=exam(w,id),s=e.session,i=e.items.find(x=>x.id===itemId);need(s&&i&&objective(i),'Keine automatische Bewertung verfügbar');
+  if(s.deadline!==null&&at>=s.deadline){expire(w,id,at);return false;}
+  const result=evaluate(i,answer);grade(w,id,itemId,result,Array.isArray(answer)?JSON.stringify(answer):answer,at);return result;
+ }
+ function expire(w,id,at=Date.now()){const e=exam(w,id),s=e.session;if(!s||s.deadline===null||at<s.deadline)return false;while(s.index<s.ids.length)grade(w,id,s.ids[s.index],false,'Zeit abgelaufen',at);return true;}
+ function draft(w,id,sessionId,itemId,value){const s=exam(w,id).session;if(s?.id===sessionId&&s.ids[s.index]===itemId){need(txt(value,20000),'Antwort zu lang');s.draft=value;}}
+ function stats(e){const items=e.items.filter(quiz),attempts=items.reduce((s,i)=>s+i.attempts,0),correct=items.reduce((s,i)=>s+i.correct,0);return {total:items.length,seen:items.filter(i=>i.attempts).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):null};}
+ function score(e){const s=e.session;if(!s)return null;const max=s.ids.reduce((n,id)=>n+e.items.find(i=>i.id===id).points,0),points=s.results.reduce((n,r)=>n+(r.points??(r.correct?e.items.find(i=>i.id===r.id).points:0)),0);return {points,max,percent:max?Math.round(points/max*100):0};}
+ function topics(e){return [...new Set([...e.topics,...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>!i.attempts||i.last===false||i.correct<i.attempts);return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length};});}
+ function makePlan(w,id,today,minutes){
+  const e=exam(w,id);need(validDate(today)&&Number.isInteger(minutes)&&minutes>=5&&minutes<=720,'Ungültige Lernzeit');need(today<=e.date,'Prüfungsdatum liegt in der Vergangenheit');
+  const days=Math.min(60,Math.max(1,Math.round((Date.parse(e.date)-Date.parse(today))/86400000))),items=topics(e).sort((a,b)=>Number(b.missing)-Number(a.missing)||b.weak-a.weak);need(items.length,'Zuerst Prüfungsthemen oder Lerninhalte eintragen');
+  e.minutes=minutes;const kept=e.plan.filter(p=>p.done);const next=[];
+  for(let d=0;d<days;d++){const date=new Date(Date.parse(today)+d*86400000).toISOString().slice(0,10);if(kept.some(p=>p.date===date))continue;const t=items[d%items.length];next.push({date,topic:d===days-1&&days>1?'Wiederholung / Probeklausur':t.title,minutes,done:false});}
+  e.plan=[...kept,...next].sort((a,b)=>a.date.localeCompare(b.date));return e.plan;
+ }
+ function togglePlan(w,id,date){const p=exam(w,id).plan.find(x=>x.date===date);need(p,'Lerneinheit fehlt');p.done=!p.done;}
+ function importPack(w,id,pack){
+  need(obj(pack)&&pack.format==='burak-learning-v1'&&Array.isArray(pack.items)&&pack.items.length>0&&pack.items.length<=1000,'Ungültiges Lernpaket (burak-learning-v1)');
+  const e=exam(w,id),items=pack.items.map(makeItem);let added=0;
+  for(const i of items){if(e.items.some(x=>x.kind===i.kind&&normalize(x.title)===normalize(i.title)&&x.answer===i.answer&&x.body===i.body&&JSON.stringify(x.options)===JSON.stringify(i.options)&&JSON.stringify(x.keys)===JSON.stringify(i.keys)&&x.number===i.number&&x.tolerance===i.tolerance&&x.unit===i.unit))continue;e.items.push(i);added++;}
+  if(pack.topics!==undefined){need(Array.isArray(pack.topics)&&pack.topics.every(t=>required(t,200)),'Ungültige Themen');e.topics=[...new Set([...e.topics,...pack.topics])];}
+  migrate(w);return added;
+ }
+ function restoreExam(w,source){const imported=JSON.parse(JSON.stringify(source));migrate({version:1,exams:[imported],library:[]});const map=new Map();for(const i of imported.items){const n=uid();map.set(i.id,n);i.id=n;}if(imported.session){const s=imported.session;s.id=uid();s.ids=s.ids.map(id=>map.get(id));s.results=s.results.map(r=>({...r,id:map.get(r.id)}));}
+  imported.id=uid();w.exams.push(imported);migrate(w);return imported.id;
+ }
  function search(w,q){const term=q.trim().toLocaleLowerCase('de');if(!term)return [];return [...w.exams.flatMap(e=>e.items.map(i=>({...i,examId:e.id,subject:e.subject}))),...w.library.map(i=>({...i,examId:null}))].filter(i=>[i.title,i.body,i.answer,i.topic,i.subject,i.source].some(x=>String(x||'').toLocaleLowerCase('de').includes(term)));}
- return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,start,grade,stats,search};
+ return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,transfer,start,grade,submit,expire,draft,evaluate,number,stats,score,topics,makePlan,togglePlan,importPack,restoreExam,search};
 })();
 if(typeof module!=='undefined')module.exports=WorkCore;
