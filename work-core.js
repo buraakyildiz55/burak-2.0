@@ -8,7 +8,7 @@ const WorkCore=(()=>{
  const need=(v,msg)=>{if(!v)throw Error(msg);};
  const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
  const ids=a=>Array.isArray(a)&&a.every(x=>obj(x)&&required(x.id))&&new Set(a.map(x=>x.id)).size===a.length;
- const initial=()=>({version:1,exams:[],library:[]});
+ const initial=()=>({version:1,exams:[],library:[],chat:[]});
  const phases=['collect','prepare','learn','simulate','archive'];
  const kinds=['note','summary','card','question','choice','numeric'];
  const quiz=i=>['card','question','choice','numeric'].includes(i.kind);
@@ -32,10 +32,11 @@ const WorkCore=(()=>{
  function migrate(w){
   if(w===undefined)return initial();
   need(obj(w)&&w.version===1&&ids(w.exams)&&ids(w.library),'Ungültige Berufsdaten');
+  w.chat??=[];validateChat(w.chat);
   for(const e of w.exams){
    need(required(e.title)&&required(e.subject)&&validDate(e.date)&&txt(e.instructions)&&txt(e.aids,2000)&&phases.includes(e.phase)&&ids(e.items)&&txt(e.result,200)&&txt(e.created,100),'Ungültige Prüfung');
    for(const i of e.items)validateItem(i);
-   e.minutes??=60;e.plan??=[];e.topics??=[];
+   e.minutes??=60;e.plan??=[];e.topics??=[];e.chat??=[];e.aiGrants??=[];validateChat(e.chat);need(Array.isArray(e.aiGrants)&&e.aiGrants.every(g=>obj(g)&&txt(g.endpoint,500)&&/^[a-f0-9]{64}$/.test(g.hash)),'Ungültige KI-Freigaben');
    need(Number.isInteger(e.minutes)&&e.minutes>=5&&e.minutes<=720&&Array.isArray(e.topics)&&e.topics.every(t=>required(t,200))&&Array.isArray(e.plan)&&e.plan.every(p=>obj(p)&&validDate(p.date)&&required(p.topic)&&Number.isInteger(p.minutes)&&p.minutes>=0&&typeof p.done==='boolean'),'Ungültiger Lernplan');
    if(e.session!==null){
     const s=e.session;
@@ -47,6 +48,9 @@ const WorkCore=(()=>{
   for(const i of w.library)validateItem(i);
   return w;
  }
+ function validateChat(a){need(ids(a)&&a.length<=2000&&a.every(x=>['user','assistant','analysis'].includes(x.role)&&txt(x.text,200000)&&txt(x.date,100)),'Ungültiger KI-Chat');}
+ function chat(w,id,role,value){migrate(w);const a=id?exam(w,id).chat:w.chat;need(a.length<2000,'Chatlimit erreicht. Chat zunächst exportieren.');const entry={id:uid(),role,text:value,date:now()};validateChat([entry]);a.push(entry);return entry.id;}
+ function grants(w,id,endpoint,hashes){const e=exam(w,id);e.aiGrants=e.aiGrants.filter(g=>g.endpoint!==endpoint).concat([...new Set(hashes)].map(hash=>({endpoint,hash})));migrate(w);}
  function exam(w,id){const e=w.exams.find(e=>e.id===id);need(e,'Prüfung nicht gefunden');return e;}
  function addExam(w,data){
   const e={id:uid(),title:data.title.trim(),subject:data.subject.trim(),date:data.date,instructions:data.instructions||'',aids:data.aids||'',phase:'collect',items:[],session:null,result:'',created:now(),minutes:60,plan:[],topics:[]};
@@ -109,9 +113,9 @@ const WorkCore=(()=>{
   migrate(w);return added;
  }
  function restoreExam(w,source){const imported=JSON.parse(JSON.stringify(source));migrate({version:1,exams:[imported],library:[]});const map=new Map();for(const i of imported.items){const n=uid();map.set(i.id,n);i.id=n;}if(imported.session){const s=imported.session;s.id=uid();s.ids=s.ids.map(id=>map.get(id));s.results=s.results.map(r=>({...r,id:map.get(r.id)}));}
-  imported.id=uid();w.exams.push(imported);migrate(w);return imported.id;
+  imported.id=uid();imported.aiGrants=[];w.exams.push(imported);migrate(w);return imported.id;
  }
  function search(w,q){const term=q.trim().toLocaleLowerCase('de');if(!term)return [];return [...w.exams.flatMap(e=>e.items.map(i=>({...i,examId:e.id,subject:e.subject}))),...w.library.map(i=>({...i,examId:null}))].filter(i=>[i.title,i.body,i.answer,i.topic,i.subject,i.source].some(x=>String(x||'').toLocaleLowerCase('de').includes(term)));}
- return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,transfer,start,grade,submit,expire,draft,evaluate,number,stats,score,topics,makePlan,togglePlan,importPack,restoreExam,search};
+ return {initial,migrate,exam,addExam,editExam,phase,addItem,editItem,removeItem,keepItem,transfer,start,grade,submit,expire,draft,evaluate,number,stats,score,topics,makePlan,togglePlan,importPack,restoreExam,search,chat,grants};
 })();
 if(typeof module!=='undefined')module.exports=WorkCore;

@@ -1,8 +1,8 @@
 'use strict';
 // Change CACHE and RELEASE for every published application release.
-const CACHE='burak2-shell-v0.5.0-dev.3';
-const RELEASE={type:'RELEASE',version:'0.5.0-dev.3',notes:'Entwicklungsstand: lokaler Beruf-Lernbaustein; keine Produktionsfreigabe.'};
-const ASSETS=['./','./index.html','./style.css','./app.js','./planner-core.js','./planner-ui.js','./work-core.js','./work-files.js','./work-ui.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
+const CACHE='burak2-shell-v0.5.0-dev.4';
+const RELEASE={type:'RELEASE',version:'0.5.0-dev.4',notes:'Entwicklungsstand: lokaler Beruf-Lernbaustein; keine Produktionsfreigabe.'};
+const ASSETS=['./','./index.html','./style.css','./app.js','./planner-core.js','./planner-ui.js','./work-core.js','./work-files.js','./work-ai.js','./work-ui.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 const shell=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);

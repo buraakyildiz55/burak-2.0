@@ -1,0 +1,9 @@
+name = "burak-ai-private"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+[ai]
+binding = "AI"
+[vars]
+BURAK_APP_ORIGIN = "https://buraakyildiz55.github.io"
+BURAK_FREE_ONLY = "disabled"

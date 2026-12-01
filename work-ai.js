@@ -1,0 +1,75 @@
+'use strict';
+const WorkAI=(()=>{
+ let endpoint='',token='',statusText='Offline-Lernen verfügbar · KI noch nicht eingerichtet',busy=false;
+ const save=fn=>commit(s=>{fn(WorkCore.migrate(s.work));return s;});
+ const button=(label,action,id='')=>'<button type="button" class="small" data-ai="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
+ const configValid=(url,key)=>{let u;try{u=new URL(url);}catch{throw Error('Ungültige Worker-Adresse');}if(u.protocol!=='https:'||!u.hostname.endsWith('.workers.dev')||u.username||u.password||u.search||u.hash||u.pathname!=='/'||key.length<32||key.length>256)throw Error('HTTPS-Worker-Adresse und privater Zugangsschlüssel (mind. 32 Zeichen) erforderlich');return u.origin;};
+ const status=()=>!navigator.onLine?'Offline – gespeicherte Inhalte verfügbar':statusText;
+ function configure(refresh){
+  if(busy){toast('Bitte laufende Anfrage beenden.');return;}
+  $('#modal-title').textContent='BURAK AI einrichten';
+  $('#fields').innerHTML='<p>Nur einen eigenen Cloudflare Workers Free-Dienst verwenden. Kein Workers Paid, keine Abrechnung aktivieren. Anbieterlimit derzeit 10.000 Neurons/Tag; verbleibendes Kontingent wird nicht lokal geschätzt.</p><label>Worker-Adresse<input name="endpoint" type="url" required value="'+esc(endpoint)+'" placeholder="https://…workers.dev"></label><label>Privater App-Zugangsschlüssel<input name="token" type="password" required autocomplete="off"></label><label><input name="confirm" type="checkbox" required> Ich habe den reinen kostenlosen Tarif überprüft und sende Daten nur an meinen eigenen Dienst.</label><p class="muted">Zugangsschlüssel nur für diese App-Sitzung, nicht in Backups. Keine Cloudflare-API-Schlüssel eingeben.</p>';
+  editorAction=async data=>{try{if(!data.confirm)throw Error('Free-Tarif bestätigen');endpoint=configValid(data.endpoint,data.token);token=data.token;statusText='KI konfiguriert – Verbindung noch nicht geprüft';refresh();return true;}catch(e){toast(e.message);return false;}};
+  modal.showModal();
+ }
+ async function request(path,data){
+  if(!endpoint||!token)throw Error('KI zuerst einrichten');
+  if(!navigator.onLine)throw Error('Offline – bitte lokale Lerninhalte verwenden');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+  try{
+   const res=await fetch(endpoint+path,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(data),signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+   const result=await res.json().catch(()=>({}));
+   if(!res.ok){statusText=res.status===429?'KI-Limit oder Kapazität erreicht – offline weiterlernen':'KI nicht verfügbar – lokal weiterlernen';throw Error(typeof result.error==='string'?result.error:statusText);}
+   if(typeof result.text!=='string'||!result.text.trim())throw Error('Keine verwertbare KI-Antwort');
+   statusText='KI verbunden · Free-Tarif laut deiner Bestätigung (Restkontingent beim Anbieter)';return result.text;
+  }finally{clearTimeout(timer);}
+ }
+ function render(e){
+  const messages=e?.chat||state.work.chat||[];
+  const history=messages.map(m=>'<article class="card"><h3>'+esc(m.role==='user'?'Du':m.role==='analysis'?'Dokumentanalyse (KI, ungeprüft)':'BURAK AI (KI, ungeprüft)')+'</h3><div class="note">'+esc(m.text)+'</div>'+ (m.role!=='user'?button('Vorlesen','speak',m.id):'')+(e&&m.role!=='user'?button('Als Lernnotiz behalten','keep',m.id)+button('Als Lernpaket prüfen','import',m.id):'')+'</article>').join('');
+  return '<button type="button" class="small" data-work="'+(e?'exam':'home')+'">‹ '+(e?'Prüfung':'Beruf')+'</button><h2>BURAK AI</h2><p>'+esc(e?.title||'Allgemeiner Lernchat')+'</p><div class="card"><p id="ai-status">'+esc(status())+'</p>'+button('Verbindung einrichten','config')+' '+button('Verbindung trennen','disconnect')+'<p class="muted">Keine automatische Webrecherche. Aktuelle Quellen bei Bedarf manuell prüfen oder über ChatGPT übernehmen.</p></div>'+history+'<div class="card"><label>Deine Frage<textarea id="ai-prompt" maxlength="8000" placeholder="Was möchtest du lernen?"></textarea></label><label>Erklärungsniveau<select id="ai-level"><option>Berufsschule</option><option>IHK-Prüfung</option><option>Einfach und praktisch</option></select></label><label><input type="checkbox" id="ai-context"> Relevante Lerntexte und Chatverlauf an meinen Worker senden</label><p class="muted">Nachrichten werden an den eingerichteten Worker gesendet. Nur freigegebene Prüfungsdateien können separat analysiert werden.</p>'+button('Senden','send')+' '+button('Diktieren','dictate')+(e?' '+button('Lernpaket erstellen','generate'):'')+'<div id="ai-progress" role="status"></div></div>'+(e?'<div class="card"><h3>Originalunterlagen analysieren</h3><div id="ai-files">Lade Dateiliste …</div></div>':'')+'<div class="card"><h3>Aktuelle Quellen selbst prüfen</h3><p><a href="https://www.gesetze-im-internet.de/" target="_blank" rel="noopener noreferrer">Gesetze im Internet</a> · <a href="https://www.ihk.de/" target="_blank" rel="noopener noreferrer">IHK</a> · <a href="https://www.bibb.de/" target="_blank" rel="noopener noreferrer">BIBB</a></p><p class="muted">Diese Links sind kein Nachweis einer KI-Recherche. Übernimm überprüfte Textstellen mit Quelle in dein Lernmaterial.</p></div>';
+ }
+ function context(e){const arr=e?.chat||state.work.chat||[];const items=(e?.items||[]).slice().sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1)).slice(0,25).map(i=>({title:i.title,topic:i.topic,body:i.body.slice(0,1000),answer:i.answer.slice(0,1000),source:i.source,checked:i.checked,attempts:i.attempts,correct:i.correct}));return JSON.stringify({exam:e?{title:e.title,subject:e.subject,instructions:e.instructions,aids:e.aids,topics:e.topics}:null,items,history:arr.slice(-8).map(m=>({role:m.role,text:m.text.slice(0,1500)}))}).slice(0,30000);}
+ function speak(value){if(!('speechSynthesis' in window))throw Error('Sprachausgabe nicht verfügbar');const utterance=new SpeechSynthesisUtterance(value.slice(0,8000));utterance.lang='de-DE';const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('de'));if(voice)utterance.voice=voice;else if(!confirm('Keine lokale deutsche Stimme gefunden. Browser-Sprachdienst verwenden?'))return;speechSynthesis.cancel();speechSynthesis.speak(utterance);}
+ function dictate(input){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)throw Error('Spracherkennung nicht verfügbar. Verwende die iPhone-Tastaturdiktierfunktion.');if(!confirm('Der Spracherkennungsdienst des Browsers kann Audio extern verarbeiten. Diktat starten?'))return;const r=new R();r.lang='de-DE';r.interimResults=false;r.onresult=ev=>{input.value+=(input.value?' ':'')+ev.results[0][0].transcript;input.dispatchEvent(new Event('input',{bubbles:true}));};r.onerror=()=>toast('Diktat nicht verfügbar.');r.start();}
+ function parsePack(s){let value=s.trim();if(value.startsWith(String.fromCharCode(96).repeat(3)))value=value.replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'');return JSON.parse(value);}
+ function mount(e,refresh){
+  const scope=main.querySelector('.work-area');if(!scope)return;
+  const panel=$('#ai-files'),prompt=$('#ai-prompt'),progress=$('#ai-progress');const id=e?.id||null;
+  if(panel)WorkFiles.snapshot(db).then(snap=>{if(!panel.isConnected)return;const rows=WorkFiles.examFiles(snap.rows,id);const permitted=new Set((WorkCore.exam(WorkCore.migrate(snap.state?.work),id).aiGrants||[]).filter(g=>g.endpoint===endpoint).map(g=>g.hash));
+   panel.innerHTML=rows.map(r=>{const name=r.refs.find(a=>a.examId===id).name;return '<label><input type="checkbox" name="ai-file" value="'+esc(r.hash)+'" '+(permitted.has(r.hash)?'checked':'')+'> '+esc(name)+'</label>';}).join('')+'<p class="muted">Nur angekreuzte, ausdrücklich freigegebene Dateien. Maximal 4 MiB pro KI-Analyse; Originale bleiben unverändert.</p>'+button('Freigaben speichern / widerrufen','grant')+' '+button('Freigegebene Dateien analysieren','analyze');
+  }).catch(()=>{if(panel.isConnected)panel.textContent='Dateiliste nicht verfügbar.';});
+  scope.onclick=async ev=>{const b=ev.target.closest('button[data-ai]');if(!b||busy)return;const action=b.dataset.ai;
+   try{
+    if(action==='config'){configure(refresh);return;}
+    if(action==='disconnect'){endpoint='';token='';statusText='KI getrennt · Offline-Lernen verfügbar';refresh();return;}
+    const latest=id?WorkCore.exam(state.work,id):null,messages=latest?.chat||state.work.chat||[],message=messages.find(x=>x.id===b.dataset.id);
+    if(action==='speak'&&message){speak(message.text);return;}
+    if(action==='dictate'){dictate(prompt);return;}
+    if(action==='keep'&&message&&id){await save(w=>WorkCore.addItem(w,id,{kind:'note',title:'KI-Notiz '+day(),body:message.text.slice(0,200000),source:'BURAK AI – nicht unabhängig geprüft'}));toast('Als Lernnotiz gespeichert');return;}
+    if(action==='import'&&message&&id){const pack=parsePack(message.text);if(!confirm('KI-Lernpaket hinzufügen? Antworten und Quellen vor dem Lernen fachlich kontrollieren.'))return;let n;await save(w=>{n=WorkCore.importPack(w,id,pack);});toast(n+' neue Lerninhalte');return;}
+    if(action==='grant'&&id){if(!endpoint)throw Error('KI zuerst einrichten');const hashes=[...scope.querySelectorAll('[name=ai-file]:checked')].map(x=>x.value);if(hashes.length&&!confirm('Diese '+hashes.length+' Dateien für den eigenen Worker freigeben? Die Auswahl kann jederzeit widerrufen werden.'))return;await save(w=>WorkCore.grants(w,id,endpoint,hashes));toast('Dateifreigaben gespeichert');return;}
+    busy=true;b.disabled=true;if(progress)progress.textContent='Anfrage läuft …';
+    if(action==='send'||action==='generate'){
+     if(!endpoint||!token)throw Error('KI zuerst einrichten');const question=prompt.value.trim();if(!question&&action==='send')throw Error('Bitte eine Frage eingeben');const useContext=!!$('#ai-context').checked;
+     const task=action==='generate'?'Erstelle ein kurzes JSON-Lernpaket aus den freigegebenen Lerntexten, maximal 8 Einträge. Format {"format":"burak-learning-v1","topics":[],"items":[{"kind":"choice","title":"","body":"","answer":"","topic":"","source":"","checked":"","level":"medium","points":1,"options":[],"keys":[]}]}. keys sind nullbasierte Indizes. Weitere kinds summary, card, question, numeric (number,tolerance,unit). Keine erfundenen Quellen. Nur JSON. '+question:question;
+     if(!confirm('Nachricht'+(useContext?' einschließlich ausgewähltem Lernkontext':'')+' an deinen KI-Worker senden?'))return;
+     const data={prompt:task,level:$('#ai-level').value,context:useContext?context(latest):''};
+     await commit(s=>{WorkCore.chat(s.work,id,'user',question||'Lernpaket erstellen');return s;},undefined,false);
+     const result=await request('/chat',data);await save(w=>WorkCore.chat(w,id,'assistant',result.slice(0,200000)));
+    }else if(action==='analyze'&&id){
+     if(!endpoint||!token)throw Error('KI zuerst einrichten');const checked=new Set([...scope.querySelectorAll('[name=ai-file]:checked')].map(x=>x.value));const snap=await WorkFiles.snapshot(db),exam=WorkCore.exam(WorkCore.migrate(snap.state?.work),id);const allowed=new Set(exam.aiGrants.filter(g=>g.endpoint===endpoint).map(g=>g.hash));const selected=WorkFiles.examFiles(snap.rows,id).filter(r=>allowed.has(r.hash)&&checked.has(r.hash));if(!selected.length)throw Error('Keine freigegebenen Dateien ausgewählt');
+     if(!confirm(selected.length+' freigegebene Dateien jetzt analysieren?'))return;
+     for(const r of selected){if(r.blob.size>4*1024*1024){await commit(s=>{WorkCore.chat(s.work,id,'analysis',r.refs.find(a=>a.examId===id).name+': zu groß für KI-Analyse (4 MiB).');return s;},undefined,false);continue;}
+      const current=await WorkFiles.snapshot(db),ce=WorkCore.exam(WorkCore.migrate(current.state?.work),id);if(!ce.aiGrants.some(g=>g.endpoint===endpoint&&g.hash===r.hash)||!WorkFiles.examFiles(current.rows,id).some(x=>x.hash===r.hash))continue;
+      const packed=(await WorkFiles.pack(WorkFiles.scoped([r],id)))[0],name=packed.refs[0].name;
+      const result=await request('/analyze',{name,type:packed.type,data:packed.data});
+      await commit(s=>{WorkCore.chat(s.work,id,'analysis',name+'\n'+result.slice(0,180000));return s;},undefined,false);
+     }refresh();
+    }
+   }catch(err){toast(err.message||'KI-Anfrage fehlgeschlagen');if(progress?.isConnected)progress.textContent=err.message||'Fehler';}
+   finally{busy=false;b.disabled=false;if(progress?.isConnected&&progress.textContent==='Anfrage läuft …')progress.textContent='';const st=$('#ai-status');if(st)st.textContent=status();}
+  };
+ }
+ return {status,configure,render,mount,speak,dictate,request};
+})();
