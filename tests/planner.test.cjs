@@ -77,3 +77,6 @@ C.change(seriesState,C.onDate(seriesState,'2026-12-01')[0],{done:true});
 assert.throws(()=>C.replan(seriesState,[{original:C.onDate(seriesState,'2026-12-01')[0],date:'2026-12-02',time:'08:00'}]));
 assert.deepEqual(C.migrate(JSON.parse(JSON.stringify(seriesState))),seriesState);
 console.log('V0.4.0 exact conflict pairs, midnight, reopen, batch edits and recurrence passed.');
+
+require('./work.test.cjs');
+require('./work-files.test.cjs');

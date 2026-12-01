@@ -133,13 +133,48 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('.p-menu [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.4.0',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.5.0-dev.2',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);
   await context.setOffline(true);await p.reload();await p.locator('.p-today-screen').waitFor();await waitText('Alte Aufgabe');await waitText('Neue Aufgabe');
   await p.locator('.p-add').click();await p.locator('[name=title]').fill('Offline Aufgabe');await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Offline Aufgabe');
   await p.reload();await waitText('Offline Aufgabe');assert.deepEqual(errors,[]);
+
+  // Real browser file catalog, offline persistence and cross-exam deduplication.
+  await p.locator('nav button[data-page=work]').click();
+  async function createExam(title){
+   await p.locator('[data-work=new]').click();
+   await p.locator('#fields [name=title]').fill(title);
+   await p.locator('#fields [name=subject]').fill('Metalltechnik');
+   await p.locator('#fields [name=date]').fill('2027-01-15');
+   await p.getByRole('button',{name:'Speichern',exact:true}).click();
+   await p.locator('#work-upload').waitFor();
+  }
+  const fixture={name:'Arbeitsblatt.txt',mimeType:'text/plain',buffer:Buffer.from('abc')};
+  const imageFixture={name:'Foto.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')};
+  await createExam('Dateiprüfung A');
+  await p.locator('#work-upload').setInputFiles([fixture,imageFixture]);
+  await p.locator('#work-files-panel').getByRole('heading',{name:'Arbeitsblatt.txt',exact:true}).waitFor();
+  await p.locator('#work-files-panel').getByRole('heading',{name:'Foto.png',exact:true}).waitFor();
+  await p.locator('#work-upload').setInputFiles(fixture);
+  await p.getByText('0 neu, 0 verknüpft, 1 Duplikate.',{exact:true}).waitFor();
+  await p.locator('[data-work=home]').click();await createExam('Dateiprüfung B');
+  await p.locator('#work-upload').setInputFiles(fixture);
+  await p.locator('#work-files-panel').getByText('Auch in anderer Prüfung verwendet',{exact:false}).waitFor();
+  const catalog=()=>p.evaluate(async()=>{const snap=await WorkFiles.snapshot(db);return snap.rows.map(r=>({hash:r.hash,size:r.blob.size,refs:r.refs.length}));});
+  let rows=await catalog();assert.equal(rows.length,2);assert.equal(rows.find(r=>r.size===3).refs,2);
+  expectDialog('Datei aus dieser Prüfung entfernen');await p.locator('[data-work=file-delete]').click();
+  await p.locator('#work-files-panel').getByText('Keine Originaldateien.',{exact:true}).waitFor();
+  rows=await catalog();assert.equal(rows.length,2);assert.equal(rows.find(r=>r.size===3).refs,1);
+  await p.locator('[data-work=home]').click();await p.locator('.card').filter({has:p.getByRole('heading',{name:'Dateiprüfung A',exact:true})}).locator('[data-work=open]').click();
+  await p.locator('#work-files-panel').getByRole('heading',{name:'Arbeitsblatt.txt',exact:true}).waitFor();
+  await p.locator('[data-work=file-clean]').click();await p.locator('#fields [name=remove]').first().check();expectDialog('Ausgewählte Originaldateien endgültig');await p.getByRole('button',{name:'Speichern',exact:true}).click();
+  await p.locator('#work-files-panel').getByRole('heading',{name:'Arbeitsblatt.txt',exact:true}).waitFor({state:'detached'});assert.equal((await catalog()).length,1);
+  await p.reload();await p.locator('nav button[data-page=work]').click();await p.locator('.card').filter({has:p.getByRole('heading',{name:'Dateiprüfung A',exact:true})}).locator('[data-work=open]').click();await p.locator('#work-files-panel').getByRole('heading',{name:'Foto.png',exact:true}).waitFor();
+  assert.equal((await catalog()).length,1);assert.deepEqual(errors,[]);
+  console.log('File import, cross-exam deduplication, cleanup and offline persistence passed.');
+
   console.log('Browser upgrade, persisted data, notes, theme, task editor, calendar, inbox, offline reload and offline save passed.');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
