@@ -88,7 +88,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('.p-tools [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.3.0',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.3.1',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);
