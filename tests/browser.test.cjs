@@ -133,7 +133,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('.p-menu [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.5.0-dev.4',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.5.0-dev.5',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);
@@ -196,6 +196,17 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('[data-work=next-feedback]').click();await p.getByRole('heading',{name:'Auswertung',exact:true}).waitFor();
   assert.match(await p.locator('#main').innerText(),/2 von 2 richtig/);assert.deepEqual(errors,[]);
   console.log('Learning package, answer grading and persisted draft passed.');
+
+  await p.locator('[data-work=exam]').click();await p.locator('[data-work=exam-ai]').click();
+  await p.getByRole('heading',{name:'BURAK AI',exact:true}).waitFor();
+  assert.match(await p.locator('#ai-status').innerText(),/Offline|nicht eingerichtet/);
+  await p.locator('#ai-prompt').fill('Testfrage ohne Einrichtung');
+  await p.locator('[data-ai=send]').click();await p.getByText('KI zuerst einrichten',{exact:true}).first().waitFor();
+  await p.locator('[data-work=exam]').click();await p.locator('[data-work=home]').click();await p.locator('[data-work=ai]').click();
+  await p.getByText('Allgemeiner Lernchat',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('Disconnected AI interface and general/exam scope passed.');
+
 
 
   console.log('Browser upgrade, persisted data, notes, theme, task editor, calendar, inbox, offline reload and offline save passed.');

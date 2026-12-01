@@ -46,3 +46,15 @@ assert.equal(W.migrate(JSON.parse(JSON.stringify(ww))).exams.length,2);
 assert.equal(W.evaluate(W.exam(ww,ee).items[0],[0]),false);assert.equal(W.evaluate(W.exam(ww,ee).items[1],'1,53'),false);
 assert.throws(()=>W.importPack(ww,ee,{format:'burak-learning-v1',items:[{kind:'choice',title:'Ungültig',answer:'X',options:['X','X'],keys:[0]}]}),/Antwortoptionen/);
 console.log('Learning package, scoring, drafts, expiry, planning and scoped restore passed.');
+
+const short=W.initial(),shortId=W.addExam(short,{title:'Morgen',subject:'Wirtschaft',date:'2027-01-02'});
+W.editExam(short,shortId,{topics:['A','B','C','D']});
+const shortPlan=W.makePlan(short,shortId,'2027-01-01',60);
+assert.equal(shortPlan.length,1);assert.equal(shortPlan[0].blocks.reduce((n,b)=>n+b.minutes,0),60);
+for(const t of ['A','B','C','D'])assert.ok(shortPlan[0].blocks.some(b=>b.topic===t));
+W.chat(short,null,'user','Allgemeine Frage');W.chat(short,shortId,'user','Prüfungsfrage');
+assert.equal(short.chat.length,1);assert.equal(W.exam(short,shortId).chat.length,1);
+W.grants(short,shortId,'https://example.workers.dev',['a'.repeat(64)]);assert.equal(W.exam(short,shortId).aiGrants.length,1);
+const copyId=W.restoreExam(short,W.exam(short,shortId));assert.equal(W.exam(short,copyId).aiGrants.length,0);
+W.grants(short,shortId,'https://example.workers.dev',[]);assert.equal(W.exam(short,shortId).aiGrants.length,0);
+console.log('Short-deadline plan and local AI privacy model passed.');

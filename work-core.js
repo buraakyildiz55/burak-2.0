@@ -37,7 +37,7 @@ const WorkCore=(()=>{
    need(required(e.title)&&required(e.subject)&&validDate(e.date)&&txt(e.instructions)&&txt(e.aids,2000)&&phases.includes(e.phase)&&ids(e.items)&&txt(e.result,200)&&txt(e.created,100),'Ungültige Prüfung');
    for(const i of e.items)validateItem(i);
    e.minutes??=60;e.plan??=[];e.topics??=[];e.chat??=[];e.aiGrants??=[];validateChat(e.chat);need(Array.isArray(e.aiGrants)&&e.aiGrants.every(g=>obj(g)&&txt(g.endpoint,500)&&/^[a-f0-9]{64}$/.test(g.hash)),'Ungültige KI-Freigaben');
-   need(Number.isInteger(e.minutes)&&e.minutes>=5&&e.minutes<=720&&Array.isArray(e.topics)&&e.topics.every(t=>required(t,200))&&Array.isArray(e.plan)&&e.plan.every(p=>obj(p)&&validDate(p.date)&&required(p.topic)&&Number.isInteger(p.minutes)&&p.minutes>=0&&typeof p.done==='boolean'),'Ungültiger Lernplan');
+   need(Number.isInteger(e.minutes)&&e.minutes>=5&&e.minutes<=720&&Array.isArray(e.topics)&&e.topics.every(t=>required(t,200))&&Array.isArray(e.plan)&&e.plan.every(p=>obj(p)&&validDate(p.date)&&required(p.topic)&&Number.isInteger(p.minutes)&&p.minutes>=0&&typeof p.done==='boolean'&&(p.blocks===undefined||Array.isArray(p.blocks)&&p.blocks.every(b=>obj(b)&&required(b.topic)&&Number.isInteger(b.minutes)&&b.minutes>=1)&&p.blocks.reduce((n,b)=>n+b.minutes,0)===p.minutes)),'Ungültiger Lernplan');
    if(e.session!==null){
     const s=e.session;
     need(obj(s)&&Array.isArray(s.ids)&&s.ids.length>0&&new Set(s.ids).size===s.ids.length&&s.ids.every(id=>e.items.some(i=>i.id===id&&quiz(i)))&&Number.isInteger(s.index)&&s.index>=0&&s.index<=s.ids.length&&Array.isArray(s.results)&&s.results.length===s.index&&s.results.every((r,j)=>obj(r)&&r.id===s.ids[j]&&typeof r.correct==='boolean'),'Ungültige Lerneinheit');
@@ -100,8 +100,21 @@ const WorkCore=(()=>{
  function makePlan(w,id,today,minutes){
   const e=exam(w,id);need(validDate(today)&&Number.isInteger(minutes)&&minutes>=5&&minutes<=720,'Ungültige Lernzeit');need(today<=e.date,'Prüfungsdatum liegt in der Vergangenheit');
   const days=Math.min(60,Math.max(1,Math.round((Date.parse(e.date)-Date.parse(today))/86400000))),items=topics(e).sort((a,b)=>Number(b.missing)-Number(a.missing)||b.weak-a.weak);need(items.length,'Zuerst Prüfungsthemen oder Lerninhalte eintragen');
-  e.minutes=minutes;const kept=e.plan.filter(p=>p.done);const next=[];
-  for(let d=0;d<days;d++){const date=new Date(Date.parse(today)+d*86400000).toISOString().slice(0,10);if(kept.some(p=>p.date===date))continue;const t=items[d%items.length];next.push({date,topic:d===days-1&&days>1?'Wiederholung / Probeklausur':t.title,minutes,done:false});}
+  e.minutes=minutes;const kept=e.plan.filter(p=>p.done),dates=[];
+  for(let d=0;d<days;d++){const date=new Date(Date.parse(today)+d*86400000).toISOString().slice(0,10);if(!kept.some(p=>p.date===date))dates.push(date);}
+  const budget=dates.length*minutes;const unit=Math.max(1,Math.min(25,Math.floor(budget/Math.max(1,items.length+1))));
+  const next=[];let cursor=0;
+  for(let d=0;d<dates.length;d++){
+   const blocks=[];let left=minutes;
+   while(left>0){
+    const finalReview=cursor>=items.length&&d===dates.length-1&&left<=Math.max(unit,Math.floor(minutes/4));
+    const topic=finalReview?'Wiederholung / Probeklausur':items[cursor%items.length].title;
+    const take=Math.min(left,unit);const prior=blocks.at(-1);
+    if(prior?.topic===topic)prior.minutes+=take;else blocks.push({topic,minutes:take});
+    left-=take;cursor++;
+   }
+   next.push({date:dates[d],topic:[...new Set(blocks.map(b=>b.topic))].join(' · ').slice(0,200),minutes,done:false,blocks});
+  }
   e.plan=[...kept,...next].sort((a,b)=>a.date.localeCompare(b.date));return e.plan;
  }
  function togglePlan(w,id,date){const p=exam(w,id).plan.find(x=>x.date===date);need(p,'Lerneinheit fehlt');p.done=!p.done;}

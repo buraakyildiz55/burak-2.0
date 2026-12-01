@@ -71,5 +71,6 @@ const WorkAI=(()=>{
    finally{busy=false;b.disabled=false;if(progress?.isConnected&&progress.textContent==='Anfrage läuft …')progress.textContent='';const st=$('#ai-status');if(st)st.textContent=status();}
   };
  }
- return {status,configure,render,mount,speak,dictate,request};
+ async function evaluate(item,answer){if(busy)throw Error('Eine KI-Anfrage läuft bereits');busy=true;try{return await request('/chat',{prompt:'Bewerte die folgende freie Antwort fachlich anhand der Musterlösung. Unterscheide richtig, teilweise richtig und falsch; nenne konkrete Verbesserungen und prüfe Rechenweg/Einheiten, falls relevant. Keine verbindliche Note. Frage: '+item.title.slice(0,1000)+' '+item.body.slice(0,1500)+'\nMusterlösung: '+item.answer.slice(0,2500)+'\nAntwort: '+answer.slice(0,3000),level:'Berufsschule',context:''});}finally{busy=false;}}
+ return {status,configure,render,mount,speak,dictate,evaluate};
 })();

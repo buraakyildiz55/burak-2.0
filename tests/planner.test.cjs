@@ -28,7 +28,7 @@ assert.throws(()=>C.migrate({...old,tasks:[{...old.tasks[0],date:'2026-02-31'}]}
 assert(read('app.js').includes("indexedDB.open('burak2',1)"));
 assert(read('app.js').includes("store.put(next,'state')"));assert(read('app.js').includes("store.get('state')"));
 for(const p of ['app.js','planner-core.js','planner-ui.js','style.css','manifest.webmanifest'])assert(read('sw.js').includes("'./"+p+"'"));
-assert(read('app.js').includes("APP_VERSION='0.5.0-dev.4'"));assert(read('sw.js').includes('burak2-shell-v0.5.0-dev.4'));assert(read('sw.js').includes("version:'0.5.0-dev.4'"));
+assert(read('app.js').includes("APP_VERSION='0.5.0-dev.5'"));assert(read('sw.js').includes('burak2-shell-v0.5.0-dev.5'));assert(read('sw.js').includes("version:'0.5.0-dev.5'"));
 console.log('Planner model and integration assertions passed. Real browser/device tests are separate.');
 
 const a=C.initial();
@@ -80,3 +80,5 @@ console.log('V0.4.0 exact conflict pairs, midnight, reopen, batch edits and recu
 
 require('./work.test.cjs');
 require('./work-files.test.cjs');
+
+require('./ai-worker.test.cjs');
