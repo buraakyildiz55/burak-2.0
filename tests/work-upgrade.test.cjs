@@ -1,0 +1,64 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const {execFileSync}=require('node:child_process'),{chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'),base='8d252f9a22c49b978f630058b109a62bcb9f450e';
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+async function run(){
+ const legacy=new Map();for(const name of ['index.html','app.js','planner-core.js','planner-ui.js','style.css','sw.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'])legacy.set(name,execFileSync('git',['show',base+':'+name],{cwd:root}));
+ let release='old',server,browser;
+ try{
+  server=http.createServer((req,res)=>{const file=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!/^[a-zA-Z0-9_./-]+$/.test(file)||file.includes('..')){res.writeHead(404).end();return;}
+   try{const data=release==='old'?legacy.get(file):fs.readFileSync(path.join(root,file));if(!data)throw Error('missing');res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);}catch{res.writeHead(404).end();}});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'de-DE',acceptDownloads:true});
+  const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));let expected=null;
+  p.on('dialog',async d=>{const test=expected;expected=null;if(!test||!d.message().includes(test)){errors.push('Unexpected dialog: '+d.message());await d.dismiss();return;}await d.accept();});
+  const expectDialog=s=>{assert.equal(expected,null);expected=s;};
+  await p.goto('http://127.0.0.1:'+server.address().port+'/');await p.locator('.p-today-screen').waitFor();
+  await p.evaluate(async()=>{await commit(s=>{s.theme='light';s.overdueMode='stay';s.notes.push({id:'v04-note',title:'V0.4 Originalnotiz',body:'Darf nicht verloren gehen',date:'2026-12-01'});s.tasks.push(PlannerCore.normalizeTask({id:'v04-task',title:'V0.4 Originalaufgabe',date:'2027-01-15',time:'10:00',duration:30,done:false,description:'Bestehende Beschreibung',categoryId:'study',priority:'high',subtasks:[{id:'v04-sub',title:'Unteraufgabe',done:false}],reminders:[15],repeat:null,overrides:{}}));return s;});});
+  const before=await p.evaluate(()=>read());
+  await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await p.locator('#settings').click();await p.getByText('0.4.0',{exact:true}).waitFor();
+  release='new';await p.locator('#check-update').click();
+  await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:30000});
+  expectDialog('Vor dem Update');await p.locator('#apply-update').click();await p.locator('.p-today-screen').waitFor({timeout:30000});
+  await p.waitForFunction(()=>typeof WorkCore!=='undefined'&&typeof APP_VERSION!=='undefined'&&APP_VERSION.startsWith('0.5.0'));
+  const after=await p.evaluate(()=>state);
+  for(const key of ['tasks','notes','theme','categories','templates','overdueMode'])assert.deepEqual(after[key],before[key],key+' changed during V0.4 upgrade');
+  assert.equal(after.work.exams.length,0);
+  await p.locator('nav button[data-page=work]').click();await p.locator('[data-work=new]').click();
+  await p.locator('#fields [name=title]').fill('Sicherungsprüfung');await p.locator('#fields [name=subject]').fill('Wirtschaft');await p.locator('#fields [name=date]').fill('2027-01-15');
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.locator('#work-upload').waitFor();
+  await p.locator('#work-upload').setInputFiles({name:'Sicherung.txt',mimeType:'text/plain',buffer:Buffer.from('abc')});
+  await p.locator('#work-files-panel').getByRole('heading',{name:'Sicherung.txt',exact:true}).waitFor();
+  await p.locator('[data-work=package]').click();
+  await p.locator('#fields [name=json]').fill(JSON.stringify({format:'burak-learning-v1',items:[{kind:'question',title:'Testwissen',answer:'Musterlösung',points:4,topic:'Wirtschaft'}]}));
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.getByRole('heading',{name:'Testwissen',exact:true}).waitFor();
+  await p.locator('[data-work=file-clean]').click();
+  const examDownloadPromise=p.waitForEvent('download');await p.locator('#work-export-files').click();const examDownload=await examDownloadPromise;
+  const examRaw=fs.readFileSync(await examDownload.path());const examData=JSON.parse(examRaw.toString());
+  assert.equal(examData.format,'burak-exam-files-v1');assert.equal(examData.files[0].data,'YWJj');assert.equal(examData.exam.items[0].title,'Testwissen');
+  await p.locator('#close').click();
+  await p.locator('[data-work=home]').click();await p.locator('[data-work=restore-exam]').click();
+  await p.locator('#work-restore-file').setInputFiles({name:'exam.json',mimeType:'application/json',buffer:examRaw});
+  await p.getByRole('button',{name:'Speichern',exact:true}).click();await p.locator('#work-files-panel').getByRole('heading',{name:'Sicherung.txt',exact:true}).waitFor();
+  let snap=await p.evaluate(async()=>{const s=await WorkFiles.snapshot(db);return {state:s.state,rows:s.rows.map(r=>({refs:r.refs,size:r.blob.size}))};});
+  assert.equal(snap.state.work.exams.length,2);assert.equal(snap.rows.length,1);assert.equal(snap.rows[0].refs.length,2);assert.equal(snap.rows[0].size,3);
+  assert.notEqual(snap.state.work.exams[0].items[0].id,snap.state.work.exams[1].items[0].id);
+  await p.locator('#settings').click();const fullPromise=p.waitForEvent('download');await p.locator('[data-action=export]').click();const full=await fullPromise;const fullBytes=fs.readFileSync(await full.path()),fullData=JSON.parse(fullBytes.toString());
+  assert.equal(fullData.work.exams.length,2);assert.equal(fullData.workFiles.length,1);assert.equal(fullData.workFiles[0].refs.length,2);
+  assert.deepEqual(fullData.notes,before.notes);assert.deepEqual(fullData.tasks,before.tasks);
+  await p.evaluate(async()=>{await commit(s=>{s.notes.push({id:'after-backup',title:'Test',body:'Nur im Test',date:'2026-12-01'});return s;});});
+  expectDialog('Alle aktuellen lokalen Einträge UND Prüfungsdateien');await p.locator('#import').setInputFiles({name:'full.json',mimeType:'application/json',buffer:fullBytes});
+  await p.getByText('Backup wiederhergestellt',{exact:true}).waitFor();
+  snap=await p.evaluate(async()=>{const s=await WorkFiles.snapshot(db);return {state:s.state,rows:s.rows.map(r=>({refs:r.refs,size:r.blob.size}))};});
+  assert.deepEqual(snap.state.notes,before.notes);assert.deepEqual(snap.state.tasks,before.tasks);assert.equal(snap.state.work.exams.length,2);assert.equal(snap.rows[0].refs.length,2);
+  await context.setOffline(true);await p.reload();await p.locator('nav button[data-page=work]').click();
+  await p.getByRole('heading',{name:'Sicherungsprüfung',exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);assert.equal(expected,null);
+  console.log('Actual V0.4.0 PWA upgrade, original planner preservation, scoped restore, full backup round trip and offline restart passed.');
+ }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
+}
+module.exports=run;
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});

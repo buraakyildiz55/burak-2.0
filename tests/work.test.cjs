@@ -76,3 +76,8 @@ assert.equal(W.conflicts(W.exam(mixed,mixedId)).length,1);assert.ok(W.offlineSea
 const bad=JSON.parse(JSON.stringify(mixed));bad.exams[0].session.results=[{id:bad.exams[0].session.ids[0],correct:true,points:'<img>',max:4,submitted:''}];bad.exams[0].session.index=1;assert.throws(()=>W.migrate(bad),/Bewertung/);
 W.chat(mixed,mixedId,'assistant','Lokal');W.clearChat(mixed,mixedId);assert.equal(W.exam(mixed,mixedId).chat.length,0);
 console.log('Mixed mock exam, partial credit, review, priority, conflicts and local search passed.');
+
+const verified=W.initial(),verifiedId=W.addExam(verified,{title:'Quellen',subject:'Wirtschaft',date:'2027-01-02'});
+W.importPack(verified,verifiedId,{format:'burak-learning-v1',items:[{kind:'summary',title:'KI-Angabe',body:'Test',source:'Quelle',verification:'manual',checked:'2026-12-01'}]});
+assert.equal(W.exam(verified,verifiedId).items[0].verification,'unverified');
+W.editItem(verified,verifiedId,W.exam(verified,verifiedId).items[0].id,{verification:'manual'});assert.equal(W.exam(verified,verifiedId).items[0].verification,'manual');

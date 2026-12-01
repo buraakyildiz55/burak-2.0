@@ -38,3 +38,6 @@ html[data-theme=light] .p-task-conflict .p-task-text small{color:#a41425}
 .p-replan-row>small{color:var(--muted)}
 .p-save-apple{background:var(--panel2);border:1px solid var(--accent);color:var(--accentText);min-height:44px}
 @media(max-width:390px){.p-note-actions{flex-wrap:wrap;flex:0 0 auto}.p-note-actions button{padding:7px}.p-block{gap:4px}.p-task-text small{font-size:11px}}
+
+/* Beruf: mobile-friendly input groups and readable feedback, scoped to this area. */
+.work-area label:has(input[type=checkbox]),.work-area label:has(input[type=radio]){display:flex;align-items:flex-start;gap:.6rem;line-height:1.45;margin:.65rem 0}.work-area input[type=checkbox],.work-area input[type=radio]{width:1.15rem;min-width:1.15rem;height:1.15rem;margin:.15rem 0;accent-color:#10b981}.work-area .note,.work-area #ai-progress,.work-area #work-ai-grade,.work-area [data-mock-ai]{white-space:pre-wrap;overflow-wrap:anywhere}.work-area .card{overflow-wrap:anywhere}.work-area a{color:var(--green,#10b981);text-decoration:underline}.work-area button.small{margin:.15rem .15rem .2rem 0}.work-area details{margin:.5rem 0}.work-area [role=timer]{font-variant-numeric:tabular-nums;font-weight:700}

@@ -133,7 +133,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('.p-menu [data-p=inbox]').click();await p.locator('.p-add').click();await p.locator('[name=title]').fill('Ungeplant');
   await p.getByRole('button',{name:'Speichern',exact:true}).click();await waitText('Ungeplant');
   await p.locator('nav button[data-page=today]').click();
-  await p.locator('#settings').click();await p.getByText('0.5.0-dev.6',{exact:true}).waitFor();
+  await p.locator('#settings').click();await p.getByText('0.5.0-dev.7',{exact:true}).waitFor();
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('burak2',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('app').objectStore('app').get('state');get.onsuccess=()=>{resolve(get.result);db.close();};get.onerror=()=>reject(get.error);};req.onerror=()=>reject(req.error);}));
   assert.equal(backup.version,2);assert.equal(backup.tasks.find(t=>t.title==='Alte Aufgabe').done,true);
   assert.equal(backup.notes[0].body,'Notizinhalt');assert.equal(backup.tasks.find(t=>t.title==='Ungeplant').date,null);
@@ -211,4 +211,4 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
 
   console.log('Browser upgrade, persisted data, notes, theme, task editor, calendar, inbox, offline reload and offline save passed.');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+})().then(()=>require('./work-upgrade.test.cjs')()).catch(e=>{console.error(e);process.exitCode=1;});
