@@ -28,6 +28,18 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'de-DE'});
   const p=await context.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  // One persistent dialog handler avoids multiple listeners racing to accept a prompt.
+  const dialogs=[];let expectedDialog=null;
+  p.on('dialog',async d=>{
+   const expected=expectedDialog;expectedDialog=null;
+   const message=d.message();dialogs.push(message);
+   try{
+    if(!expected||!message.includes(expected.text)){errors.push('Unexpected dialog: '+message);await d.dismiss();return;}
+    if(expected.accept)await d.accept();else await d.dismiss();
+   }catch(e){errors.push('Dialog handling: '+e.message);}
+  });
+  const expectDialog=(text,accept=true)=>{assert.equal(expectedDialog,null);expectedDialog={text,accept};};
+
   const waitText=async text=>p.locator('#main').getByText(text,{exact:true}).first().waitFor();
   await p.goto(url);await waitText('Mein Tag');
   await p.getByRole('button',{name:'+ Aufgabe',exact:true}).click();
@@ -49,7 +61,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   await p.locator('#check-update').click();
   await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,{},{timeout:20000});
   await p.locator('#apply-update').waitFor();
-  p.once('dialog',d=>d.accept());
+  expectDialog('Vor dem Update');
   await p.locator('#apply-update').click();
   await p.locator('.p-today-screen').waitFor({timeout:20000});
   await waitText('Alte Aufgabe');assert.equal(await p.locator('.p-done').count(),1);
@@ -105,13 +117,13 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   const newTask=p.locator('.p-task').filter({has:p.getByText('Neue Aufgabe',{exact:true})});
   await newTask.locator('.p-time').getByText('09:30',{exact:false}).first().waitFor();
   await conflict.locator('.p-time').getByText('08:00',{exact:false}).first().waitFor();
-  p.once('dialog',d=>d.accept());await p.locator('[data-p=undo-plan]').click();
+  expectDialog('Letzte Umplanung rückgängig');await p.locator('[data-p=undo-plan]').click();
   await newTask.locator('.p-time').getByText('09:00',{exact:false}).first().waitFor();
   // Save-and-export uses the saved data. Dismiss native launch prompt in Chromium.
   await p.locator('.p-add').click();await p.locator('[name=title]').fill('Apple Test');
   await p.locator('[name=time]').fill('12:00');
-  let applePrompt=false;p.once('dialog',d=>{applePrompt=d.message().includes('Kurzbefehle öffnen');return d.dismiss();});
-  await p.locator('#p-save-apple').click();await waitText('Apple Test');assert.equal(applePrompt,true);
+  expectDialog('Kurzbefehle öffnen',false);
+  await p.locator('#p-save-apple').click();await waitText('Apple Test');assert.ok(dialogs.some(message=>message.includes('Kurzbefehle öffnen')));assert.equal(expectedDialog,null);
   await p.locator('nav button[data-page=goals]').click();
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:url});
   await p.locator('[data-action=copy-note]').click();await p.getByText('Notiz kopiert',{exact:true}).waitFor();
