@@ -90,3 +90,13 @@ assert.equal(session.ids[0],easy);W.draftSteps(adapt,adaptId,session.id,easy,'1+
 W.submit(adapt,adaptId,easy,'2',1000,'1+1');assert.match(W.exam(adapt,adaptId).session.results[0].submitted,/Rechenweg: 1\+1/);assert.equal(W.exam(adapt,adaptId).session.steps,'');
 assert.equal(W.reviewCount(W.exam(adapt,adaptId),1000),1);assert.equal(W.reviewCount(W.exam(adapt,adaptId),86401000),2);
 console.log('Adaptive learning, due review and saved calculation path passed.');
+
+{
+ const model=W.initial(), id=W.addExam(model,{title:'Probe',subject:'Test',date:'2027-01-15'});
+ const ids=['A','B','C'].map(topic=>W.addItem(model,id,{kind:'question',title:topic,topic,answer:'Antwort'}));
+ W.editExam(model,id,{excludedTopics:['C']});W.phase(model,id,'learn');
+ assert.deepEqual(W.start(model,id,false,'learn','all',30,0,'B').ids,[ids[1]]);
+ assert.deepEqual(W.start(model,id,false,'mock').ids,ids.slice(0,2));
+ W.editExam(model,id,{excludedTopics:['B','C']});assert.equal(W.exam(model,id).session,null);
+ console.log('Themenfilter, Ausschluss und laufende Prüfung geprüft.');
+}

@@ -36,7 +36,8 @@ const WorkCore=(()=>{
   for(const e of w.exams){
    need(required(e.title)&&required(e.subject)&&validDate(e.date)&&txt(e.instructions)&&txt(e.aids,2000)&&phases.includes(e.phase)&&ids(e.items)&&txt(e.result,200)&&txt(e.created,100),'Ungültige Prüfung');
    for(const i of e.items)validateItem(i);
-   e.minutes??=60;e.plan??=[];e.topics??=[];e.priorityTopics??=[];e.history??=[];e.chat??=[];e.aiGrants??=[];validateChat(e.chat);need(Array.isArray(e.aiGrants)&&e.aiGrants.every(g=>obj(g)&&txt(g.endpoint,500)&&/^[a-f0-9]{64}$/.test(g.hash)),'Ungültige KI-Freigaben');
+   e.minutes??=60;e.plan??=[];e.topics??=[];e.excludedTopics??=[];e.fileTopics??={};
+   need(Array.isArray(e.excludedTopics)&&e.excludedTopics.every(t=>required(t,200))&&obj(e.fileTopics)&&Object.entries(e.fileTopics).every(([hash,t])=>/^[a-f0-9]{64}$/.test(hash)&&required(t,200)),'Ungültige Themenzuordnung');e.priorityTopics??=[];e.history??=[];e.chat??=[];e.aiGrants??=[];validateChat(e.chat);need(Array.isArray(e.aiGrants)&&e.aiGrants.every(g=>obj(g)&&txt(g.endpoint,500)&&/^[a-f0-9]{64}$/.test(g.hash)),'Ungültige KI-Freigaben');
    need(Array.isArray(e.priorityTopics)&&e.priorityTopics.every(t=>required(t,200))&&Array.isArray(e.history)&&e.history.length<=2000&&e.history.every(h=>obj(h)&&required(h.id)&&['learn','mock'].includes(h.mode)&&txt(h.date,100)&&Number.isInteger(h.points)&&Number.isInteger(h.max)&&h.points>=0&&h.max>=h.points&&Number.isInteger(h.answered)&&Number.isInteger(h.total)&&h.total>=h.answered&&h.answered>=0&&typeof h.complete==='boolean'),'Ungültiger Lernverlauf');
    need(Number.isInteger(e.minutes)&&e.minutes>=5&&e.minutes<=720&&Array.isArray(e.topics)&&e.topics.every(t=>required(t,200))&&Array.isArray(e.plan)&&e.plan.every(p=>obj(p)&&validDate(p.date)&&required(p.topic)&&Number.isInteger(p.minutes)&&p.minutes>=0&&typeof p.done==='boolean'&&(p.blocks===undefined||Array.isArray(p.blocks)&&p.blocks.every(b=>obj(b)&&required(b.topic)&&Number.isInteger(b.minutes)&&b.minutes>=1)&&p.blocks.reduce((n,b)=>n+b.minutes,0)===p.minutes)),'Ungültiger Lernplan');
    if(e.session!==null){
@@ -64,7 +65,9 @@ const WorkCore=(()=>{
   const e={id:uid(),title:data.title.trim(),subject:data.subject.trim(),date:data.date,instructions:data.instructions||'',aids:data.aids||'',phase:'collect',items:[],session:null,result:'',created:now(),minutes:60,plan:[],topics:[]};
   w.exams.push(e);migrate(w);return e.id;
  }
- function editExam(w,id,data){const e=exam(w,id);for(const k of ['title','subject','date','instructions','aids','result','minutes','topics','priorityTopics'])if(Object.hasOwn(data,k))e[k]=data[k];migrate(w);}
+ function editExam(w,id,data){const e=exam(w,id);for(const k of ['title','subject','date','instructions','aids','result','minutes','topics','priorityTopics','excludedTopics'])if(Object.hasOwn(data,k))e[k]=data[k];
+  if(e.session?.ids.slice(e.session.index).some(id=>e.excludedTopics?.includes(e.items.find(i=>i.id===id)?.topic))){archiveSession(e);e.session=null;}
+  migrate(w);}
  function phase(w,id,p){need(phases.includes(p),'Ungültige Phase');const e=exam(w,id);e.phase=p;migrate(w);}
  function makeItem(data){
   const i={id:uid(),kind:data.kind,title:String(data.title??'').trim(),body:data.body||'',answer:data.answer||'',topic:data.topic||'',source:data.source||'',level:data.level||'medium',points:data.points??1,checked:data.checked||'',verification:data.verification||'unverified',attempts:0,correct:0,streak:0,due:null,last:null};
@@ -77,15 +80,15 @@ const WorkCore=(()=>{
  function removeItem(w,id,itemId){const e=exam(w,id);if(e.session?.ids.includes(itemId)){archiveSession(e);e.session=null;}e.items=e.items.filter(x=>x.id!==itemId);}
  function keepItem(w,id,itemId){const i=exam(w,id).items.find(x=>x.id===itemId);need(i,'Lerninhalt fehlt');if(!w.library.some(x=>x.origin===i.id))w.library.push({...i,id:uid(),origin:i.id,subject:exam(w,id).subject});migrate(w);}
  function transfer(w,id,itemId){const i=w.library.find(x=>x.id===itemId);need(i,'Bibliotheksinhalt fehlt');return addItem(w,id,i);}
- function start(w,id,weakOnly=false,mode='learn',level='all',minutes=30,at=Date.now()){
+ function start(w,id,weakOnly=false,mode='learn',level='all',minutes=30,at=Date.now(),topic=null){
   const e=exam(w,id);need(!['collect','prepare','archive'].includes(e.phase),'Zuerst Lernphase starten');need(['learn','mock'].includes(mode)&&(['all','adaptive'].includes(level)||levels.includes(level)),'Ungültiger Lernmodus');
   if(mode==='mock')need(Number.isInteger(minutes)&&minutes>=1&&minutes<=240,'Prüfungsdauer 1–240 Minuten');
-  const items=e.items.filter(x=>quiz(x)&&(mode!=='mock'||objective(x)||x.kind==='question')&&(['all','adaptive'].includes(level)||x.level===level)&&(!weakOnly||needsReview(x,at)));
+  const items=e.items.filter(x=>quiz(x)&&!e.excludedTopics?.includes(x.topic)&&(topic===null||x.topic===topic)&&(mode!=='mock'||objective(x)||x.kind==='question')&&(['all','adaptive'].includes(level)||x.level===level)&&(!weakOnly||needsReview(x,at)));
   need(items.length,'Keine passenden Lernfragen');
   if(level==='adaptive'&&mode==='learn')items.sort((a,b)=>adaptiveScore(e,b,at)-adaptiveScore(e,a,at));else items.sort((a,b)=>(a.attempts?a.correct/a.attempts:-1)-(b.attempts?b.correct/b.attempts:-1));
   if(level==='adaptive'&&mode==='learn'&&items.length>20)items.length=20;
   archiveSession(e);
-  e.session={id:uid(),ids:items.map(x=>x.id),index:0,results:[],mode,draft:'',steps:'',deadline:mode==='mock'?at+minutes*60000:null};return e.session;
+  e.session={id:uid(),topic,ids:items.map(x=>x.id),index:0,results:[],mode,draft:'',steps:'',deadline:mode==='mock'?at+minutes*60000:null};return e.session;
  }
  function grade(w,id,itemId,correct,submitted='',at=Date.now()){
   const e=exam(w,id),s=e.session;need(s&&s.ids[s.index]===itemId&&typeof correct==='boolean','Frage nicht mehr aktuell');const i=e.items.find(x=>x.id===itemId);need(i,'Frage fehlt');
@@ -113,10 +116,10 @@ const WorkCore=(()=>{
  function stats(e){const items=e.items.filter(quiz),attempts=items.reduce((s,i)=>s+i.attempts,0),correct=items.reduce((s,i)=>s+i.correct,0);return {total:items.length,seen:items.filter(i=>i.attempts).length,attempts,correct,accuracy:attempts?Math.round(correct/attempts*100):null};}
  function score(e){const s=e.session;if(!s)return null;const max=s.ids.reduce((n,id,j)=>n+(s.results[j]?.max??e.items.find(i=>i.id===id).points),0),points=s.results.reduce((n,r)=>n+(r.points??0),0),pending=s.results.filter(r=>r.correct===null).length;return {points,max,percent:max?Math.round(points/max*100):0,pending};}
  function archiveSession(e){const s=e.session;if(!s?.results.length||e.history.some(h=>h.id===s.id))return;const sc=score(e);if(e.history.length>=2000)throw Error('Lernverlaufsgrenze erreicht');e.history.push({id:s.id,mode:s.mode,date:now(),points:sc.points,max:sc.max,answered:s.results.length,total:s.ids.length,complete:s.index===s.ids.length&&!sc.pending});}
- function topics(e){return [...new Set([...e.topics,...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>needsReview(i));return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length,priority:e.priorityTopics.includes(t)};});}
+ function topics(e){return [...new Set([...e.topics,...(e.excludedTopics||[]),...Object.values(e.fileTopics||{}),...e.items.map(i=>i.topic).filter(Boolean)])].map(t=>{const a=e.items.filter(i=>i.topic===t&&quiz(i)),tried=a.filter(i=>i.attempts),weak=a.filter(i=>needsReview(i));return {title:t,total:a.length,seen:tried.length,weak:weak.length,missing:!a.length,priority:e.priorityTopics.includes(t)};});}
  function makePlan(w,id,today,minutes){
   const e=exam(w,id);need(validDate(today)&&Number.isInteger(minutes)&&minutes>=5&&minutes<=720,'Ungültige Lernzeit');need(today<=e.date,'Prüfungsdatum liegt in der Vergangenheit');
-  const days=Math.min(60,Math.max(1,Math.round((Date.parse(e.date)-Date.parse(today))/86400000))),items=topics(e).sort((a,b)=>Number(b.priority)-Number(a.priority)||Number(b.missing)-Number(a.missing)||b.weak-a.weak);need(items.length,'Zuerst Prüfungsthemen oder Lerninhalte eintragen');
+  const days=Math.min(60,Math.max(1,Math.round((Date.parse(e.date)-Date.parse(today))/86400000))),items=topics(e).filter(t=>!e.excludedTopics?.includes(t.title)).sort((a,b)=>Number(b.priority)-Number(a.priority)||Number(b.missing)-Number(a.missing)||b.weak-a.weak);need(items.length,'Zuerst Prüfungsthemen oder Lerninhalte eintragen');
   e.minutes=minutes;const kept=e.plan.filter(p=>p.done),dates=[];
   for(let d=0;d<days;d++){const date=new Date(Date.parse(today)+d*86400000).toISOString().slice(0,10);if(!kept.some(p=>p.date===date))dates.push(date);}
   const budget=dates.length*minutes;const unit=Math.max(1,Math.min(25,Math.floor(budget/Math.max(1,items.length+1))));
