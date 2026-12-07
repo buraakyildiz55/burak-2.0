@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -14,4 +14,8 @@ assert.equal(net(ledgerRow({kind:"trade",title:"A",cost:"100",revenue:"130",fees
 assert.throws(()=>ledgerRow({kind:"income",title:"A",cost:"1",revenue:"20"},"2026-12-07"));
 assert.equal(bazaarRows({success:true,lastUpdated:1,products:{TEST:{quick_status:{buyPrice:10,sellPrice:8,buyMovingWeek:3,sellMovingWeek:4}}}},"test")[0].buy,10);
 assert.throws(()=>bazaarRows({success:false}));
+assert.deepEqual(parsePlan(JSON.stringify(p),p.date),validatePlan(p,p.date));
+assert.deepEqual(parsePlan('```json\n'+JSON.stringify(p)+'\n```',p.date),validatePlan(p,p.date));
+assert.throws(()=>parsePlan("   ",p.date),/Bitte zuerst/);
+assert.throws(()=>parsePlan('{"date":',p.date),/unvollständig/);
 console.log("Road core tests passed");
