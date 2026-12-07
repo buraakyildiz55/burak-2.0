@@ -30,3 +30,6 @@ User confirmed installation, real Bazaar and Mayor read, account form save. Bund
 
 ## 0.4.0-dev.1
 User confirmed installation and visibility of collapsible panels, calculator and capital plan. Added budget-limited Bazaar candidate screening (not time-to-fill predictions), quantity/cost tracking with transactional partial-sale ledger entries, income categories, session capture, monthly statistics. No historical market series, live AH execution data or integrated AI. Legacy positions remain manual. Tests use mock transactions; real cloud transaction and sync acceptance pending. No new collection or paid dependency.
+
+## 0.5.0-dev.1
+User confirmed 0.4 UI visibility; real sale and finance sync acceptance pending. Added explicitly rule-based local planning, preview and transactional append-only task insertion, preserving existing records. Chat prompts include remaining position cost and confirmed ledger total. AI remains external: hosted Sign in with ChatGPT requires supported integration/client registration and secure handling; no API billing or credentials introduced. See https://developers.openai.com/siwc/ and https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform . No autonomous market or game actions.
