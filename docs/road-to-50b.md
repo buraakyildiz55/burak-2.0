@@ -21,3 +21,6 @@ Fix checklist progress display while a checkbox is focused. Update the count imm
 
 ## 0.2.0-dev.4
 User accepted checklist immediate progress and persistence, and guide provisionally on 2026-12-07. Added separate personal notes tab with individual settings/note_<uuid> records, edit, archive and restore, existing UID-scoped sync and JSON backup, no automatic inclusion in prompts or financial records. No schema migration or new collection required. Live cloud write acceptance pending. Next milestone V0.3 account and market data.
+
+## 0.3.0-dev.1
+Structured manually confirmed account fields, public Mayor/election read on request, and indicative Bazaar order-book models with explicit user-provided fees and freshness guard. No player polling, private key or new paid service. Official API policy: https://developer.hypixel.net/policies/ . Authenticated profile endpoint still requires approved secure integration. Browser tests mock public endpoints; real CORS/response and cloud acceptance pending. Not affiliated with Hypixel.
