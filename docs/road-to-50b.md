@@ -39,3 +39,5 @@ User confirmed planner preview. Added persisted manual scenario comparison (Mini
 
 ## 0.7.0-dev.1
 Added manual setup scenarios with explicit requirements, equipment, capital, budget, estimated residual value, preparation opportunity cost and modeled incremental break-even. Added in-app due checks for waiting tasks and Forge, refreshed while open. Reset per-account UI planning state on auth change. No push notifications, live price checks, automatic game actions, new paid service or integrated AI. V0.6 automated checks and V0.7 cumulative checks required before publication; real acceptance pending.
+
+CI retry: GitHub Actions run #47 failed before job creation (startup_failure); API retry rejected (403). Runtime source unchanged; trigger one fresh cumulative verification run. Publication remains blocked until complete checks pass.
