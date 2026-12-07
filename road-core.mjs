@@ -314,3 +314,10 @@ export function ahProfit(v){
  if(!Number.isSafeInteger(net))throw Error("Betrag zu groß.");
  return {fees,net,roi:net/(buy+extra)*100};
 }
+
+export function sessionRoutine(value){
+ const minutes=amount(value);if(!minutes||minutes>1440)throw Error("Spielzeit zwischen 1 und 1440 Minuten.");
+ const start=Math.min(10,Math.max(1,Math.floor(minutes*.12))),end=minutes>=2?Math.min(10,Math.max(1,Math.floor(minutes*.10))):0;
+ const rest=minutes-start-end,plan=minutes>=30?Math.min(10,Math.floor(rest*.12)):0;
+ return {minutes,start,plan,work:rest-plan,end,mode:minutes<15?"Kontrollsession":minutes<45?"Kurzsession":minutes<120?"Fokussession":"Lange Session"};
+}

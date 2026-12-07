@@ -56,3 +56,6 @@ RC1 CI #51 passed and published. User reports finance, Bazaar, income, account, 
 
 ## 1.0.0-rc.3
 RC2 CI #52 passed and published. User confirmed RC1 backup structural inspection (14 tasks, 4 settings, 0 ledger/positions); real restore not tested. RC3 adds manual SkyCofl sold endpoint /api/auctions/tag/{itemTag}/sold?page=0&pageSize=100, up to 10 latest returned unique BIN sales with positive actual highest bid; statistics for count=1 only; sample gaps and reported sale durations, fresh local active sample comparison, manual net calculator. Source: https://sky.coflnet.com/wiki/api and public AuctionsController.cs, checked 2026-12-07. Attribution links, no paid token, 429 cooldown, no background polling. No complete volume, automatic variant matching, guaranteed profit or live provider freshness. CI mock verification pending; real provider response and CORS still need practical confirmation. Automatic player API, direct ChatGPT, push, deployed rules audit remain open.
+
+## 1.0.0-rc.4
+Cumulative RC3 AH sales functionality retained. Replaced outdated guide with time-budget calculator (1–1440 minutes), collapsible session playbook, decision priorities, correct partial-sale and limited recovery instructions, and efficient handoffs. Time allocation is heuristic, not AI or profit prediction. No data writes by guide. CI and practical acceptance still pending.

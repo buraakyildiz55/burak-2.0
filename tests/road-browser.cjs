@@ -87,7 +87,7 @@ async function signedInSmoke(browser,url){
  await page.getByRole("button",{name:"Einstellungen",exact:true}).click();await page.locator("#backupcheck").setInputFiles({name:"own.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({format:"road-to-50b-v1",ownerUid:"test-only",syncState:"synced",exportedAt:new Date().toISOString(),data:{tasks:[],ledger:[],settings:[{id:"note_recovered",kind:"note",title:"Restore Test",body:"Notiz"}],positions:[]}}))});await page.getByRole("button",{name:"Wiederherstellung prüfen und bestätigen"}).click();await page.getByText("Wiederherstellung nur in einen vollständig leeren Datenbestand.",{exact:false}).waitFor();
  await page.getByRole("button",{name:"Anleitung",exact:true}).click();
  await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
- assert.equal(await page.locator("main input, main textarea, main button").count(),0);assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByRole("heading",{name:"07 · Synchronisierung und Backup"}).waitFor();
+ await page.locator("#guideroutine [name=minutes]").fill("60");await page.getByRole("button",{name:"Spielablauf berechnen"}).click();await page.getByText("Fokussession",{exact:true}).waitFor();await page.getByText("11 · Synchronisierung und Backup",{exact:true}).click();assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByText("06 · Positionen, Teilverkäufe und Wartezeiten",{exact:true}).click();
  assert.deepEqual(errors,[]);await page.close();
 }
 
