@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks,balanceSnapshot,balanceHistory,inspectBackup,upcomingChecks,auctionSample,bazaarObservation,observationSeries,ledgerReversal,accountDetails,recoveryPlan,itemTag,coflBins} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks,balanceSnapshot,balanceHistory,inspectBackup,upcomingChecks,auctionSample,bazaarObservation,observationSeries,ledgerReversal,accountDetails,recoveryPlan,itemTag,coflBins,coflSold,saleSampleStats,ahProfit} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -80,3 +80,9 @@ assert.throws(()=>recoveryPlan(recovery,empty,"wrong"));assert.throws(()=>recove
 assert.equal(itemTag("hyperion"),"HYPERION");assert.equal(itemTag("Aspect of the End"),"ASPECT_OF_THE_END");assert.throws(()=>itemTag("../x"));
 const bin={uuid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",tag:"HYPERION",bin:true,itemName:"Hyperion",startingBid:1000,count:1,end:"2026-12-08T00:00:00Z"};
 const bins=coflBins([bin,{...bin,tag:"OTHER"},{...bin,startingBid:500},{...bin,bin:false},{...bin,end:"2026-12-06T00:00:00Z"}],"HYPERION",Date.parse("2026-12-07T00:00:00Z"));assert.equal(bins.entries.length,2);assert.equal(bins.entries[0].price,500);assert.throws(()=>coflBins({},"HYPERION"));
+
+const soldBase={uuid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",tag:"HYPERION",bin:true,itemName:"Hyperion",highestBidAmount:1000,count:1,end:"2026-12-07T01:00:00Z",start:"2026-12-07T00:00:00Z"};
+const soldNow=Date.parse("2026-12-07T02:00:00Z");
+const sold=coflSold([soldBase,{...soldBase,uuid:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",highestBidAmount:2000,end:"2026-12-07T01:30:00Z"},{...soldBase,uuid:"cccccccccccccccccccccccccccccccc",highestBidAmount:0},{...soldBase,uuid:"dddddddddddddddddddddddddddddddd",bin:false},soldBase],"HYPERION",soldNow);
+assert.equal(sold.entries.length,2);assert.equal(sold.entries[0].price,2000);const ss=saleSampleStats(sold.entries);assert.equal(ss.median,1500);assert.equal(ss.gapMinutes,30);assert.equal(ss.medianDuration,75);assert.equal(saleSampleStats([]).mean,null);assert.equal(saleSampleStats([{...sold.entries[0],count:2}]).n,0);
+assert.deepEqual(ahProfit({buy:"100",sell:"150",fee:"2",extra:"5"}),{fees:3,net:42,roi:40});assert.throws(()=>ahProfit({buy:"100",sell:"150",fee:"",extra:"5"}));
