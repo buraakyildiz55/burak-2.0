@@ -33,3 +33,6 @@ User confirmed installation and visibility of collapsible panels, calculator and
 
 ## 0.5.0-dev.1
 User confirmed 0.4 UI visibility; real sale and finance sync acceptance pending. Added explicitly rule-based local planning, preview and transactional append-only task insertion, preserving existing records. Chat prompts include remaining position cost and confirmed ledger total. AI remains external: hosted Sign in with ChatGPT requires supported integration/client registration and secure handling; no API billing or credentials introduced. See https://developers.openai.com/siwc/ and https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform . No autonomous market or game actions.
+
+## 0.6.0-dev.1
+User confirmed planner preview. Added persisted manual scenario comparison (Minions, Forge, Active), capital, estimated residual value, cycle costs, daily and active-hour modeled return, recovery periods; manual Forge production due dates and collection status; investment watchlist with thesis, exit and modeled return. No live market valuation, background alarms, automatic accounting or AI. Actual positions and ledger remain authoritative. Browser tests use isolated mock cloud; live acceptance pending. No new collection or paid dependency.
