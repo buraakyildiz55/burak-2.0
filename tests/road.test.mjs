@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -56,3 +56,7 @@ assert.equal(ms.profit,160);assert.equal(ms.netPerDay,160);assert.equal(ms.netPe
 assert.throws(()=>methodScenario({...ms,activeMinutes:1441}));assert.equal(methodScenario({...ms,revenue:0}).paybackDays,null);
 const inv=investmentScenario({title:"Test",quantity:"2",cost:"1000",target:"1250",fees:"50",days:"10",thesis:"Test",exit:"Exit"});assert.equal(inv.profit,200);assert.equal(inv.perDay,20);assert.throws(()=>investmentScenario({...inv,exit:""}));
 assert.equal(productionJob({title:"Test",slots:"2",cost:"100",hours:"1.5"},0).readyAt,5400000);
+
+const setup=setupPlan({title:"Test",requirements:"Test",equipment:"Test",status:"missing",capital:"1000",recoverable:"600",budget:"900",prep:"2",baseline:"100",target:"200"});
+assert.equal(setup.delta,100);assert.equal(setup.breakEven,6);assert.equal(setup.withinBudget,false);assert.equal(setupPlan({...setup,target:100}).breakEven,null);assert.throws(()=>setupPlan({...setup,recoverable:1100}));
+assert.deepEqual(dueChecks([{id:"a",title:"A",waitUntil:100},{id:"b",title:"B",waitUntil:90,done:true}],[{id:"f",title:"Forge",kind:"production",status:"running",readyAt:50}],100).map(x=>x.id),["f","a"]);
