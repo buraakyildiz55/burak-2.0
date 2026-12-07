@@ -24,3 +24,6 @@ User accepted checklist immediate progress and persistence, and guide provisiona
 
 ## 0.3.0-dev.1
 Structured manually confirmed account fields, public Mayor/election read on request, and indicative Bazaar order-book models with explicit user-provided fees and freshness guard. No player polling, private key or new paid service. Official API policy: https://developer.hypixel.net/policies/ . Authenticated profile endpoint still requires approved secure integration. Browser tests mock public endpoints; real CORS/response and cloud acceptance pending. Not affiliated with Hypixel.
+
+## 0.3.0-dev.2
+User confirmed installation, real Bazaar and Mayor read, account form save. Bundled collapsible market panels, capital allocation with explicit reserve and over-allocation check, manual trade scenario calculator. No automatic financial entries. Hosted AI still requires approval; local open-source SIWC is a separate possible path, no secret keys or paid service added. Real-account acceptance pending.
