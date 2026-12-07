@@ -1,0 +1,19 @@
+name: Road to 50B checks
+on:
+  push:
+    branches: [road-to-50b]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --input-type=module --check < road.js
+      - run: node --check sw.js
+      - run: node tests/road.test.mjs

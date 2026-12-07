@@ -1,30 +1,9 @@
-'use strict';
-// Change CACHE and RELEASE for every published application release.
-const CACHE='burak2-shell-v0.5.0-dev.9';
-const RELEASE={type:'RELEASE',version:'0.5.0-dev.9',notes:'Entwicklungsstand: lokale Lernzentrale; keine Produktionsfreigabe.'};
-const ASSETS=['./','./index.html','./style.css','./app.js','./planner-core.js','./planner-ui.js','./work-core.js','./work-files.js','./work-ai.js','./work-research.js','./work-ui.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
-const shell=new Set(ASSETS.map(p=>new URL(p,self.registration.scope).href));
-self.addEventListener('install',event=>event.waitUntil((async()=>{
- const cache=await caches.open(CACHE);
- try{await cache.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));}
- catch(error){await caches.delete(CACHE);throw error;}
- // Do not skip waiting automatically: finish the current session first.
-})()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
- const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith('burak2-shell-')&&k!==CACHE).map(k=>caches.delete(k)));
- await self.clients.claim();
-})()));
-self.addEventListener('message',event=>{
- if(event.data?.type==='GET_RELEASE')event.ports[0]?.postMessage(RELEASE);
- if(event.data?.type==='SKIP_WAITING')event.waitUntil(self.skipWaiting());
-});
-self.addEventListener('fetch',event=>{
- const req=event.request;const url=new URL(req.url);
- if(req.method!=='GET'||url.origin!==self.location.origin)return;
- if(!url.href.startsWith(self.registration.scope))return;
- const canonical=new URL(url.href);canonical.search='';canonical.hash='';
- if(req.mode==='navigate'&&(canonical.href===self.registration.scope||canonical.href===new URL('index.html',self.registration.scope).href)){
-  event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(new URL('index.html',self.registration.scope).href))||fetch(req);})());return;
- }
- if(shell.has(url.href))event.respondWith((async()=>{const cache=await caches.open(CACHE);return (await cache.match(req))||fetch(req);})());
-});
+"use strict";
+const CACHE="road50b-shell-v0.1.0-dev.1";
+const ASSETS=["./","./index.html","./road.css","./road.js","./road-core.mjs","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png"];
+const CDN=["firebase-app.js","firebase-auth.js","firebase-firestore.js"].map(x=>"https://www.gstatic.com/firebasejs/13.4.0/"+x);
+const shell=new Set(ASSETS.map(x=>new URL(x,self.registration.scope).href));
+self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);try{await c.addAll([...ASSETS.map(x=>new Request(new URL(x,self.registration.scope),{cache:"reload"})),...CDN]);}catch(err){await caches.delete(CACHE);throw err;}})()));
+self.addEventListener("activate",e=>e.waitUntil((async()=>{await Promise.all((await caches.keys()).filter(k=>k!==CACHE&&(k.startsWith("road50b-shell-")||k.startsWith("burak2-shell-"))).map(k=>caches.delete(k)));await self.clients.claim();})()));
+self.addEventListener("message",e=>{if(e.data?.type==="SKIP_WAITING")e.waitUntil(self.skipWaiting());if(e.data?.type==="GET_RELEASE")e.ports[0]?.postMessage({type:"RELEASE",version:"0.1.0-dev.1",notes:"Road to 50B – neue App; bisherige lokale Daten werden nicht migriert."});});
+self.addEventListener("fetch",e=>{if(e.request.method!=="GET")return;const u=new URL(e.request.url),canon=new URL(u);canon.search="";canon.hash="";if(e.request.mode==="navigate"&&(canon.href===self.registration.scope||canon.href===new URL("index.html",self.registration.scope).href)){e.respondWith((async()=>await (await caches.open(CACHE)).match(new URL("index.html",self.registration.scope).href)||fetch(e.request))());return;}if(shell.has(u.href)||CDN.includes(u.href)){e.respondWith((async()=>await (await caches.open(CACHE)).match(e.request)||fetch(e.request))());}});
