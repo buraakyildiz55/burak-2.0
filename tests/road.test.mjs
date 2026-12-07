@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -47,3 +47,6 @@ const p0={...newPosition({title:"Test",cost:"100",quantity:"3",market:"bazaar"},
 const s1=positionSale(p0,{quantity:"1",revenue:"50",fees:"1"},"2026-12-07");assert.equal(s1.ledger.cost,33);assert.equal(s1.position.remainingCost,67);
 const s2=positionSale({...p0,...s1.position},{quantity:"2",revenue:"100",fees:"2"},"2026-12-07");assert.equal(s2.ledger.cost,67);assert.equal(s2.position.remainingCost,0);assert.equal(s2.position.status,"closed");assert.throws(()=>positionSale({...p0,...s2.position},{quantity:"1",revenue:"50",fees:"0"},"2026-12-07"));
 const st=incomeStats([s1.ledger,s2.ledger],[{date:"2026-12-07",minutes:60}],"2026-12-01","2026-12-31");assert.equal(st.profit,47);assert.equal(st.perHour,47);
+
+const lp=localPlan({minutes:"15",balance:{},positions:[],tasks:[]},"2026-12-07");assert.equal(lp.tasks[0].id,"local_balance");assert.ok(lp.tasks.reduce((n,t)=>n+t.minutes,0)<=15);assert.doesNotThrow(()=>validatePlan(lp,"2026-12-07"));assert.throws(()=>localPlan({minutes:"0"},"2026-12-07"));
+const lp2=localPlan({minutes:"15",tasks:[{id:"2026-12-07_local_balance",date:"2026-12-07",done:true}]},"2026-12-07");assert.ok(!lp2.tasks.some(t=>t.id==="local_balance"));
