@@ -30,7 +30,8 @@ export function reconcilePlan(incoming,existing,date){
    if(exact&&exact.waitUntil&&!exact.done&&taskKey(exact)!==k)throw Error("Eine wartende Aufgaben-ID darf nicht für eine andere Aufgabe verwendet werden.");
    if(exact&&exact.done){if(taskKey(exact)!==k)throw Error("Eine erledigte Aufgaben-ID wurde für eine andere Aufgabe wiederverwendet. Bitte Chat 00 um einen korrigierten Plan bitten.");return;}
    if(seen.has(k))return;
-   const candidate=active.find(x=>!x.done&&!used.has(x.id)&&taskKey(x)===k);
+   const candidates=active.filter(x=>!x.done&&!used.has(x.id)&&taskKey(x)===k);
+   const candidate=candidates.find(x=>x.waitUntil)||candidates[0];
    const target=candidate?.id||key;
    if(used.has(target))throw Error("Aufgaben-ID kollidiert mit einer bestehenden Aufgabe.");
    const old=existing.find(x=>x.id===target);
@@ -39,7 +40,7 @@ export function reconcilePlan(incoming,existing,date){
    writes.set(target,{...rest,archived:false,done:old?.done===true,order:i});
    used.add(target);seen.add(k);
  });
- for(const t of active)if(!t.done&&!t.waitUntil&&!used.has(t.id))writes.set(t.id,{archived:true});
+ for(const t of active)if(!t.done&&!used.has(t.id)&&(!t.waitUntil||seen.has(taskKey(t))))writes.set(t.id,{archived:true});
  return [...writes].map(([id,value])=>({id,value}));
 }
 export function prompt(chat,context,task="",date=day()){return "ROAD TO 50B | "+date+" | Chat "+String(chat).padStart(2,"0")+" – "+CHATS[chat]+"\nAccount: Its_Burak55 | Profil: Apple | Ziel: 50B liquide Coins\n"+context+"\nAuftrag: "+(task||REQUESTS[chat])+"\nPrüfe aktuelle Quellen, unterscheide bestätigte Daten und Schätzungen. Keine fehlenden Werte als null interpretieren. Berücksichtige offene Positionen und Kapitalbindung. Gib eine konkrete Empfehlung, bei Bedarf genau einen nächsten Schritt. Keine Screenshots verlangen, wenn schriftliche Daten ausreichen. Für Aufgaben: Erkläre Zweck und Abschlusskriterium. Bei fehlendem Budget keine Käufe freigeben."+(chat===0&&!task?"\nErstelle zusätzlich einen JSON-Tagesplan (ohne Markdown) im Format "+JSON.stringify({date,tasks:[{id:"marktcheck",chat:1,title:"Beispielaufgabe",prompt:"Konkreter Auftrag",purpose:"Warum?",steps:["Erste konkrete Handlung","Nächste Handlung"],finish:"Messbares Abschlusskriterium",minutes:10}]})+". Liefere einen vollständigen Ersatzplan für die noch offenen Aufgaben, keine Ergänzungsliste. Verwende vorhandene stabile IDs für unveränderte Aufgaben (ohne Datumspräfix), wiederverwende erledigte IDs niemals für andere Aufgaben, vermeide inhaltliche Wiederholungen und plane erledigte Aufgaben nicht erneut ein. Wartende Aufgaben bleiben erhalten; beschreibe jede neue Aufgabe in einfacher Sprache mit Zweck, konkreten Schritten, Abschlusskriterium und Minuten. Ersetze die Beispielaufgabe durch echte Aufgaben, Chatnummern 0–6.": "");}

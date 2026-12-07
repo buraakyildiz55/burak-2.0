@@ -1,2 +1,41 @@
 const {chromium,webkit}=require("playwright");const assert=require("node:assert/strict");const http=require("node:http"),fs=require("node:fs"),path=require("node:path");const root=path.resolve(__dirname,"..");
-(async()=>{const server=http.createServer((req,res)=>{const pathname=new URL(req.url,"http://localhost").pathname;const f=path.join(root,pathname==="/"?"index.html":pathname);if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);return res.end();}const ext=path.extname(f);res.setHeader("Content-Type",{".html":"text/html",".js":"application/javascript",".mjs":"application/javascript",".css":"text/css",".webmanifest":"application/manifest+json",".png":"image/png"}[ext]||"text/plain");fs.createReadStream(f).pipe(res);});await new Promise(r=>server.listen(0,"127.0.0.1",r));try{for(const type of [chromium,webkit]){const browser=await type.launch();try{const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:"block"});const errors=[];page.on("pageerror",e=>errors.push(String(e)));await page.goto("http://127.0.0.1:"+server.address().port+"/");await page.getByRole("heading",{name:"Anmeldung"}).waitFor({timeout:45000});assert.equal(await page.locator("input[type=password]").count(),1);assert.deepEqual(errors,[]);console.log(type.name()+": real Firebase SDK and login screen passed");}finally{await browser.close();}}}finally{server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+async function signedInSmoke(browser,url){
+ const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:"block"});
+ const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+ await page.route("https://www.gstatic.com/firebasejs/**",async route=>{
+ const name=new URL(route.request().url()).pathname.split("/").pop();
+ let body="";
+ if(name==="firebase-app.js")body="export const initializeApp=x=>x;";
+ else if(name==="firebase-auth.js")body="export const getAuth=()=>({});export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb({uid:'test-only'}));export const signInWithEmailAndPassword=async()=>{};export const signOut=async()=>{};";
+ else if(name==="firebase-firestore.js")body=`
+ const state={tasks:[{id:"sample",date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()),title:"Bazaar-Test",chat:2,prompt:"Prüfe die Order",purpose:"Kapital prüfen",steps:["Order prüfen"],finish:"Ergebnis erfasst",minutes:10}],ledger:[],settings:[],positions:[]};
+ const watchers={};
+ export const initializeFirestore=()=>({}),persistentLocalCache=()=>({}),persistentMultipleTabManager=()=>({});
+ export const collection=(db,...p)=>p.at(-1),doc=(db,...p)=>({c:p.at(-2),id:p.at(-1)}),serverTimestamp=()=>Date.now();
+ function notify(c){watchers[c]?.({docs:state[c].map(x=>({id:x.id,data:()=>x})),metadata:{fromCache:false,hasPendingWrites:false}});}
+ export function onSnapshot(c,o,fn){watchers[c]=fn;queueMicrotask(()=>notify(c));return ()=>{};}
+ export async function setDoc(r,v){const a=state[r.c],i=a.findIndex(x=>x.id===r.id);if(i<0)a.push({id:r.id,...v});else a[i]={...a[i],...v};queueMicrotask(()=>notify(r.c));}
+ export const writeBatch=()=>{const ops=[];return{set:(r,v)=>ops.push([r,v]),commit:async()=>{for(const [r,v] of ops)await setDoc(r,v);}};};
+ `;
+ else return route.abort();
+ await route.fulfill({contentType:"application/javascript",body});
+ });
+ await page.goto(url);await page.getByText("Bazaar-Test",{exact:true}).waitFor();
+ await page.getByText("Was muss ich machen?",{exact:true}).click();
+ await page.getByText("Kapital prüfen",{exact:false}).waitFor();
+ await page.getByText("Ergebnis / Übergabe",{exact:true}).click();
+ await page.getByRole("textbox",{name:"Nur tatsächliche Ergebnisse oder offene Fragen"}).fill("550 gekauft");
+ await page.getByRole("button",{name:"Ergebnis speichern"}).click();
+ await page.getByText("Ergebnis / Übergabe · gespeichert",{exact:true}).waitFor();
+ page.once("dialog",d=>d.accept("60"));
+ await page.getByRole("button",{name:"Warten",exact:true}).click();
+ await page.getByText("Wartend",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Weiterarbeiten",exact:true}).click();
+ await page.getByText("Offen",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Anleitung",exact:true}).click();
+ await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
+ assert.equal(await page.locator("main input, main textarea, main button").count(),0);
+ assert.deepEqual(errors,[]);await page.close();
+}
+
+(async()=>{const server=http.createServer((req,res)=>{const pathname=new URL(req.url,"http://localhost").pathname;const f=path.join(root,pathname==="/"?"index.html":pathname);if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404);return res.end();}const ext=path.extname(f);res.setHeader("Content-Type",{".html":"text/html",".js":"application/javascript",".mjs":"application/javascript",".css":"text/css",".webmanifest":"application/manifest+json",".png":"image/png"}[ext]||"text/plain");fs.createReadStream(f).pipe(res);});await new Promise(r=>server.listen(0,"127.0.0.1",r));try{for(const type of [chromium,webkit]){const browser=await type.launch();try{const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:"block"});const errors=[];page.on("pageerror",e=>errors.push(String(e)));await page.goto("http://127.0.0.1:"+server.address().port+"/");await page.getByRole("heading",{name:"Anmeldung"}).waitFor({timeout:45000});assert.equal(await page.locator("input[type=password]").count(),1);assert.deepEqual(errors,[]);console.log(type.name()+": real Firebase SDK and login screen passed");await page.close();await signedInSmoke(browser,"http://127.0.0.1:"+server.address().port+"/");console.log(type.name()+": signed-in UI passed with isolated mock data");}finally{await browser.close();}}}finally{server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
