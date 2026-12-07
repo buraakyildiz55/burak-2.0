@@ -36,3 +36,6 @@ User confirmed 0.4 UI visibility; real sale and finance sync acceptance pending.
 
 ## 0.6.0-dev.1
 User confirmed planner preview. Added persisted manual scenario comparison (Minions, Forge, Active), capital, estimated residual value, cycle costs, daily and active-hour modeled return, recovery periods; manual Forge production due dates and collection status; investment watchlist with thesis, exit and modeled return. No live market valuation, background alarms, automatic accounting or AI. Actual positions and ledger remain authoritative. Browser tests use isolated mock cloud; live acceptance pending. No new collection or paid dependency.
+
+## 0.7.0-dev.1
+Added manual setup scenarios with explicit requirements, equipment, capital, budget, estimated residual value, preparation opportunity cost and modeled incremental break-even. Added in-app due checks for waiting tasks and Forge, refreshed while open. Reset per-account UI planning state on auth change. No push notifications, live price checks, automatic game actions, new paid service or integrated AI. V0.6 automated checks and V0.7 cumulative checks required before publication; real acceptance pending.
