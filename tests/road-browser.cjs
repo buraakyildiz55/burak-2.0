@@ -21,8 +21,8 @@ async function signedInSmoke(browser,url){
  await route.fulfill({contentType:"application/javascript",body});
  });
  await page.goto(url);await page.getByText("Bazaar-Test",{exact:true}).waitFor();
- await page.getByText("Was muss ich machen?",{exact:true}).click();
- await page.getByText("Kapital prüfen",{exact:false}).waitFor();
+ await page.getByText(/Was muss ich machen\?/ ).click();
+ await page.getByText("Kapital prüfen",{exact:false}).waitFor();await page.locator("[data-step-task]").check();assert.equal(await page.locator("[data-step-task]").isChecked(),true);
  await page.getByText("Ergebnis / Übergabe",{exact:true}).click();
  await page.getByRole("textbox",{name:"Nur tatsächliche Ergebnisse oder offene Fragen"}).fill("550 gekauft");
  await page.getByRole("button",{name:"Ergebnis speichern"}).click();
@@ -34,7 +34,7 @@ async function signedInSmoke(browser,url){
  await page.getByText("Offen",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Anleitung",exact:true}).click();
  await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
- assert.equal(await page.locator("main input, main textarea, main button").count(),0);
+ assert.equal(await page.locator("main input, main textarea, main button").count(),0);assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByRole("heading",{name:"07 · Synchronisierung und Backup"}).waitFor();
  assert.deepEqual(errors,[]);await page.close();
 }
 

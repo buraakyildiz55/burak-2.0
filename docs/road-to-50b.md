@@ -12,3 +12,6 @@ Reimport is a full replacement of open tasks for the selected date, after confir
 
 ## 0.2.0-dev.1
 Optional purpose/steps/finish/minutes in plan schema, backward-compatible with older plans. Task-specific chat 00 prompts no longer request a fresh JSON plan. Wait states with absolute timestamps and visible due status (no notifications or background operations). Omitted waiting tasks retained during replacement; verify existing duplicates manually. Per-task result notes included in later copied prompts (12 latest, up to 2000 characters each), no automatic chat access. Read-only guide with schematic workflow and fictional examples. UI integration and actual writes need real-account testing. No new service or paid dependency.
+
+## 0.2.0-dev.2
+Expanded read-only guide with explicit cadence and open-position lifecycle, example day, and two linked genuine 2022 community screenshots (not verified as current UI; externally hosted, no-referrer, may fail to load). Task-specific fallback checklists, optional persisted step checkmarks (separate from completion), and previous-day waiting tasks visible. Open positions and order partial fills still require manual bookkeeping; no automatic game operations or notifications. Existing data are not migrated or deleted. Test UI with mocked data; real cloud writes require user acceptance.
