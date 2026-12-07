@@ -68,6 +68,10 @@ async function signedInSmoke(browser,url){
  await page.locator("#method button").click();await page.getByText("Testmethode",{exact:true}).waitFor();await page.getByText("Netto/Tag: 160",{exact:false}).waitFor();
  await page.getByText("Forge · laufende Produktionen",{exact:true}).click();for(const [name,value] of Object.entries({title:"Testforge",slots:"1",cost:"500",hours:"1"}))await page.locator('#production [name="'+name+'"]').fill(value);page.once("dialog",d=>d.accept());await page.locator("#production button").click();await page.getByText("Testforge",{exact:true}).waitFor();
  await page.getByText("Investment-Watchlist",{exact:true}).click();for(const [name,value] of Object.entries({title:"Testinvestment",quantity:"1",cost:"1000",target:"1300",fees:"50",days:"10",thesis:"Test",exit:"Exit"}))await page.locator('#investmentScenario [name="'+name+'"]').fill(value);await page.locator("#investmentScenario button").click();await page.getByText("Testinvestment",{exact:true}).waitFor();
+ await page.getByText("Active Money Making · Setup-Planung",{exact:true}).click();
+ for(const [name,value] of Object.entries({title:"Testsetup",requirements:"Test",equipment:"Test",capital:"1000",recoverable:"600",budget:"900",prep:"2",baseline:"100",target:"200"}))await page.locator('#setup [name="'+name+'"]').fill(value);
+ await page.locator("#setup button").click();await page.getByText("Testsetup",{exact:true}).waitFor();await page.getByText("Budget überschritten",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Heute",exact:true}).click();await page.getByRole("heading",{name:"Fällige Kontrollen",exact:true}).waitFor();
  await page.getByRole("button",{name:"Anleitung",exact:true}).click();
  await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
  assert.equal(await page.locator("main input, main textarea, main button").count(),0);assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByRole("heading",{name:"07 · Synchronisierung und Backup"}).waitFor();
