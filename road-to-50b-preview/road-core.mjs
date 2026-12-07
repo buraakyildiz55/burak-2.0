@@ -96,3 +96,38 @@ export function tradeModel(v){
  if(![cost,revenue,fees,profit].every(Number.isFinite)||cost>Number.MAX_SAFE_INTEGER||revenue>Number.MAX_SAFE_INTEGER)throw Error("Beträge zu groß.");
  return {cost,revenue,fees,profit,roi:profit/cost*100,perHour:profit/hours};
 }
+
+export function flipFinder(payload,v,now=Date.now()){
+ const budget=amount(v.budget),perItem=amount(v.perItem),fee=v.fee===""||v.fee==null?null:Number(v.fee),volumeShare=Number(v.volumeShare);
+ if(!budget||!perItem||perItem>budget||fee===null||!Number.isFinite(fee)||fee<0||fee>=100||v.volumeShare===""||!Number.isFinite(volumeShare)||volumeShare<=0||volumeShare>100)throw Error("Budget, Positionslimit, Gebühr und Volumenlimit gültig eingeben.");
+ if(!payload?.success||!Number.isFinite(payload.lastUpdated)||payload.lastUpdated<=0||now-payload.lastUpdated>300000||payload.lastUpdated-now>60000||!payload.products)throw Error("Aktuelle Bazaar-Daten erforderlich.");
+ const q=String(v.query||"").trim().toUpperCase().replace(/ /g,"_");
+ return Object.entries(payload.products).flatMap(([id,p])=>{
+  if(q&&!id.includes(q))return [];
+  const candidate=marketCandidates({success:true,lastUpdated:payload.lastUpdated,products:{[id]:p}},"",fee,now)[0];
+  if(!candidate||candidate.profit<=0||candidate.volume==null||candidate.volume<=0)return [];
+  const qty=Math.min(Math.floor(perItem/candidate.buy),Math.floor(candidate.volume/7*volumeShare/100));
+  if(qty<1)return [];
+  return [{...candidate,qty,cost:qty*candidate.buy,modeledNet:qty*candidate.profit}];
+ }).sort((a,b)=>b.modeledNet-a.modeledNet).slice(0,20);
+}
+export function newPosition(v,date){
+ const title=String(v.title||"").trim(),cost=amount(v.cost),quantity=amount(v.quantity),market=String(v.market||"other");
+ if(!title||title.length>200||cost===null||!quantity||!["auction","bazaar","craft","investment","other"].includes(market))throw Error("Item, Menge, Markt und tatsächliche Gesamtkosten angeben.");
+ return {title,cost,quantity,remainingQuantity:quantity,remainingCost:cost,market,status:"open",date};
+}
+export function positionSale(p,v,date){
+ if(p.status!=="open"||!Number.isSafeInteger(p.remainingQuantity)||p.remainingQuantity<1||!Number.isSafeInteger(p.remainingCost)||p.remainingCost<0)throw Error("Keine offene mengenbasierte Position. Altpositionen separat abrechnen.");
+ const qty=amount(v.quantity),revenue=amount(v.revenue),fees=amount(v.fees);
+ if(!qty||qty>p.remainingQuantity||revenue===null||fees===null)throw Error("Verkaufte Menge, Bruttoerlös und Gebühren prüfen.");
+ const cost=qty===p.remainingQuantity?p.remainingCost:Number(BigInt(p.remainingCost)*BigInt(qty)/BigInt(p.remainingQuantity));
+ const remainingQuantity=p.remainingQuantity-qty,remainingCost=p.remainingCost-cost;
+ return {position:{remainingQuantity,remainingCost,status:remainingQuantity===0?"closed":"open"},ledger:{kind:"trade",title:p.title+" · "+qty+" Stk.",cost,revenue,fees,status:"confirmed",date,category:p.market||"other",positionId:p.id,quantity:qty}};
+}
+export function incomeStats(ledger,sessions,from,to){
+ const valid=x=>typeof x.date==="string"&&x.date>=from&&x.date<=to;
+ const entries=ledger.filter(x=>x.status==="confirmed"&&valid(x)),minutes=sessions.filter(valid).reduce((a,s)=>a+(Number.isFinite(s.minutes)&&s.minutes>0?s.minutes:0),0);
+ const profit=total(entries),categories={};
+ for(const e of entries){const k=e.category||"unclassified";categories[k]=(categories[k]||0)+net(e);}
+ return {profit,minutes,perHour:minutes>0?profit*60/minutes:null,categories,entries:entries.length};
+}
