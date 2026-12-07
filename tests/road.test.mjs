@@ -93,3 +93,9 @@ const profileExample={format:"road50b-profile-v1",player:"Its_Burak55",profile:"
 const existingProfile={metrics:{combat:50,mining:40},asOf:"2026-12-06T10:00:00Z"};
 const imported=profileImport(profileExample,existingProfile,Date.parse("2026-12-07T11:00:00Z"));assert.equal(imported.metrics.combat,51);assert.equal(imported.metrics.mining,40);assert.equal(imported.metricSources.mining.asOf,existingProfile.asOf);assert.equal(imported.changes.length,1);assert.throws(()=>profileImport(profileExample,{...existingProfile,asOf:"2026-12-07T10:30:00Z"},Date.parse("2026-12-07T11:00:00Z")));assert.throws(()=>profileImport({...profileExample,profile:"Other"},existingProfile,Date.parse("2026-12-07T11:00:00Z")));
 const nowIcs=Date.parse("2026-12-07T10:00:00Z");const ics=calendarChecks([{id:"a",title:"Test, Forge; Kontrolle\nBEGIN:VEVENT",waitUntil:nowIcs+60000}],[],nowIcs);assert.equal(ics.count,1);assert.ok(ics.text.includes("DTSTART:20261207T100100Z"));assert.ok(ics.text.includes("Test\\, Forge\\; Kontrolle\\nBEGIN:VEVENT"));assert.ok(ics.text.includes("BEGIN:VALARM"));assert.throws(()=>calendarChecks([],[],nowIcs));
+
+const onlyImported=profileImport(profileExample,{},Date.parse("2026-12-07T11:00:00Z"));
+const importedAccountBackup={...recovery,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics,metricSources:onlyImported.metricSources}]}};
+assert.equal(recoveryPlan(importedAccountBackup,empty,"test-only").entries.length,1);
+assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics}]}},empty,"test-only"));
+assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics,metricSources:{combat:{source:"unknown",asOf:"bad"}}}]}},empty,"test-only"));
