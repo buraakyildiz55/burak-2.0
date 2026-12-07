@@ -49,6 +49,11 @@ async function signedInSmoke(browser,url){
  await page.getByRole("button",{name:"Heute",exact:true}).click();
  await page.getByRole("button",{name:"Notizen",exact:true}).click();
  await page.getByText("Überarbeitet",{exact:true}).waitFor();
+ await page.route("https://api.hypixel.net/v2/resources/skyblock/election",route=>route.fulfill({json:{success:true,lastUpdated:Date.now(),mayor:{name:"Test Mayor",perks:[{name:"Test Perk",description:"Test description"}]}}}));
+ await page.getByRole("button",{name:"Handel",exact:true}).click();await page.getByRole("button",{name:"Mayor abrufen",exact:true}).click();await page.getByText("Test Mayor",{exact:true}).waitFor();await page.getByText("Test Perk",{exact:true}).waitFor();
+ await page.route("https://api.hypixel.net/v2/skyblock/bazaar",route=>route.fulfill({json:{success:true,lastUpdated:Date.now(),products:{TEST:{sell_summary:[{pricePerUnit:100,amount:50}],buy_summary:[{pricePerUnit:120,amount:50}],quick_status:{buyPrice:120,sellPrice:100,buyMovingWeek:500,sellMovingWeek:600}}}}}));
+ await page.getByRole("button",{name:"Marktdaten abrufen",exact:true}).click();await page.getByText("Modell-Einkauf: 100,1",{exact:false}).waitFor();await page.getByRole("spinbutton",{name:"Verkaufsgebühr (%)"}).fill("1");await page.getByRole("button",{name:"Modell berechnen"}).click();await page.getByText("Netto/Stk.: 18,6",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"Account",exact:true}).click();await page.getByRole("spinbutton",{name:"SkyBlock Level",exact:true}).fill("281");await page.getByRole("button",{name:"Speichern",exact:true}).click();await page.getByRole("button",{name:"Heute",exact:true}).click();await page.getByRole("button",{name:"Account",exact:true}).click();assert.equal(await page.getByRole("spinbutton",{name:"SkyBlock Level",exact:true}).inputValue(),"281");
  await page.getByRole("button",{name:"Anleitung",exact:true}).click();
  await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
  assert.equal(await page.locator("main input, main textarea, main button").count(),0);assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByRole("heading",{name:"07 · Synchronisierung und Backup"}).waitFor();
