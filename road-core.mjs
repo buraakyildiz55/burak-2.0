@@ -131,3 +131,23 @@ export function incomeStats(ledger,sessions,from,to){
  for(const e of entries){const k=e.category||"unclassified";categories[k]=(categories[k]||0)+net(e);}
  return {profit,minutes,perHour:minutes>0?profit*60/minutes:null,categories,entries:entries.length};
 }
+
+export function localPlan(input,date){
+ const minutes=amount(input.minutes);if(!minutes||minutes>1440)throw Error("Spielzeit zwischen 1 und 1440 Minuten angeben.");
+ const tasks=[],existing=Array.isArray(input.tasks)?input.tasks:[],balance=input.balance||{},positions=Array.isArray(input.positions)?input.positions:[],cap=capitalPlan({reserve:input.capital?.reserve,...input.capital?.budgets},balance.purse!=null&&balance.bank!=null?balance.purse+balance.bank:null);
+ let left=minutes;
+ function add(id,chat,title,prompt,purpose,steps,finish,desired){
+  if(left<desired||existing.some(t=>t.date===date&&(t.id===id||t.id===date+"_"+id)))return;
+  left-=desired;tasks.push({id,chat,title,prompt,purpose,steps,finish,minutes:desired});
+ }
+ if(balance.purse==null||balance.bank==null||balance.bound==null||!balance.asOf||day(new Date(balance.asOf))!==date)add("local_balance",6,"Kontostände bestätigen","Prüfe bestätigte Liquidität und gebundenes Kapital; keine Gewinne aus Transfers ableiten.","Aktuelle Grundlage für alle Entscheidungen.",["In Minecraft Purse, Bank und offene gebundene Beträge prüfen.","Unter Finanzen tatsächliche Werte speichern."],"Bestätigte Werte erfasst oder fehlende Angaben ausdrücklich vermerkt.",5);
+ for(const [market,chat,label] of [["auction",1,"AH"],["bazaar",2,"Bazaar"],["other",0,"Sonstige"]]){
+  const open=positions.filter(p=>p.status==="open"&&(market==="other"?!["auction","bazaar"].includes(p.market):p.market===market));
+  if(open.length)add("local_open_"+market,chat,label+"-Positionen prüfen","Prüfe offene Positionen und Kapitalbindung, keine neuen Käufe ohne bestätigtes Budget.","Gebundenes Kapital und tatsächliche Verkäufe kontrollieren.",["Ingame offene Positionen prüfen.","Nur bestätigte Verkäufe unter Handel buchen; offene Positionen nicht als Gewinn zählen."],"Positionen abgeglichen; offene Fälle bleiben offen.",10);
+ }
+ if(!cap.complete||cap.overallocated||cap.remaining===null)add("local_budget",0,"Kapitalplan überprüfen","Bestimme eine Reserve und konsistente Budgets auf Basis bestätigter Daten.","Überinvestition vermeiden.",["Finanzen öffnen und bestätigte Kontostände prüfen.","Chat 00 konsultieren; nur bestätigte Budgets speichern."],"Kapitalplan gültig oder Kaufentscheidung ausgesetzt.",10);
+ if(!input.account?.asOf)add("local_account",0,"Accountdaten ergänzen","Prüfe fehlende, strategisch wichtige Accountvoraussetzungen.","Ungeeignete Methoden vermeiden.",["Account öffnen und bekannte Werte ergänzen.","Fehlende Daten unbekannt lassen."],"Relevante bekannte Daten gespeichert.",5);
+ if(cap.complete&&!cap.overallocated&&cap.remaining!==null&&cap.budgets.bazaar>0)add("local_market",2,"Bazaar-Kandidaten prüfen","Bewerte aktuelle Kandidaten anhand realer Marktdaten, Gebühren, Kapitalbindung und Risiko.","Handelschancen prüfen, nicht automatisch kaufen.",["Handel öffnen und Bazaar-Daten abrufen.","Flip-Finder mit tatsächlich verfügbarem Budget, Gebühr und Positionslimit berechnen.","Kandidaten mit Chat 02 prüfen; ohne bestätigte Empfehlung keine Käufe."],"Wirtschaftlichkeit geprüft; Kauf nur nach Freigabe.",15);
+ add("local_strategy",0,"Strategieentscheidung einholen","Vergleiche aktuelle Methoden und liefere den nächsten sinnvollen Schritt.","Regelbasierte Planung ersetzt keine KI- oder Live-Marktanalyse.",["Aktuellen Tagesprompt kopieren und in Chat 00 öffnen.","Empfehlung prüfen und tatsächliche Entscheidung als Ergebnis speichern."],"Nächster Schritt bestätigt.",10);
+ return {date,tasks,remainingMinutes:left};
+}
