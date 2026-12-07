@@ -81,3 +81,18 @@ export function accountFields(v){
  const keys=["level","magicalPower","minionSlots","hotm","hotf","garden","catacombs","farming","mining","foraging","fishing","hunting"];
  return Object.fromEntries(keys.map(k=>[k,amount(v[k])]));
 }
+
+export const CAPITAL_BUCKETS=["auction","bazaar","craft","passive","active","investment"];
+export function capitalPlan(v,liquid){
+ const reserve=amount(v.reserve),budgets=Object.fromEntries(CAPITAL_BUCKETS.map(k=>[k,amount(v[k])]));
+ const allocated=Object.values(budgets).reduce((a,b)=>a+(b??0),0),complete=reserve!==null&&Object.values(budgets).every(x=>x!==null);
+ const remaining=liquid==null||!complete?null:liquid-reserve-allocated;
+ return {reserve,budgets,allocated,complete,remaining,overallocated:remaining!==null&&remaining<0};
+}
+export function tradeModel(v){
+ const quantity=amount(v.quantity),unitCost=Number(v.unitCost),unitSale=Number(v.unitSale),fee=Number(v.fee),extra=amount(v.extra),hours=Number(v.hours);
+ if(!quantity||[v.unitCost,v.unitSale,v.fee,v.extra,v.hours].some(x=>x==null||x==="")||![unitCost,unitSale,fee,hours].every(Number.isFinite)||unitCost<=0||unitSale<0||fee<0||fee>=100||extra===null||hours<=0)throw Error("Menge, Preise, Gebühr, Zusatzkosten und Stunden vollständig und gültig eingeben.");
+ const cost=quantity*unitCost+extra,revenue=quantity*unitSale,fees=revenue*fee/100,profit=revenue-fees-cost;
+ if(![cost,revenue,fees,profit].every(Number.isFinite)||cost>Number.MAX_SAFE_INTEGER||revenue>Number.MAX_SAFE_INTEGER)throw Error("Beträge zu groß.");
+ return {cost,revenue,fees,profit,roi:profit/cost*100,perHour:profit/hours};
+}
