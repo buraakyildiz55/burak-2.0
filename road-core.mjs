@@ -151,3 +151,20 @@ export function localPlan(input,date){
  add("local_strategy",0,"Strategieentscheidung einholen","Vergleiche aktuelle Methoden und liefere den nächsten sinnvollen Schritt.","Regelbasierte Planung ersetzt keine KI- oder Live-Marktanalyse.",["Aktuellen Tagesprompt kopieren und in Chat 00 öffnen.","Empfehlung prüfen und tatsächliche Entscheidung als Ergebnis speichern."],"Nächster Schritt bestätigt.",10);
  return {date,tasks,remainingMinutes:left};
 }
+
+export function methodScenario(v){
+ const title=String(v.title||"").trim(),type=String(v.type||""),capital=amount(v.capital),recoverable=amount(v.recoverable),revenue=amount(v.revenue),cost=amount(v.cost),fees=amount(v.fees),hours=Number(v.hours),activeMinutes=amount(v.activeMinutes);
+ if(!title||title.length>160||!["minion","forge","active","other"].includes(type)||[capital,recoverable,revenue,cost,fees,activeMinutes].some(x=>x===null)||recoverable>capital||v.hours===""||!Number.isFinite(hours)||hours<=0||hours>87600||activeMinutes>hours*60)throw Error("Methode, Kapital, Restwert, Erlös, Kosten, Gebühren und Zeiten vollständig prüfen.");
+ const profit=revenue-cost-fees,netPerDay=profit/hours*24,netPerActiveHour=activeMinutes?profit*60/activeMinutes:null,atRisk=capital-recoverable;
+ return {title,type,capital,recoverable,revenue,cost,fees,hours,activeMinutes,profit,netPerDay,netPerActiveHour,roi:capital?profit/capital*100:null,paybackDays:netPerDay>0?capital/netPerDay:null,lossRecoveryDays:netPerDay>0?atRisk/netPerDay:null};
+}
+export function investmentScenario(v){
+ const title=String(v.title||"").trim(),quantity=amount(v.quantity),cost=amount(v.cost),target=amount(v.target),fees=amount(v.fees),days=Number(v.days),thesis=String(v.thesis||"").trim(),exit=String(v.exit||"").trim();
+ if(!title||title.length>160||!quantity||!cost||target===null||fees===null||v.days===""||!Number.isFinite(days)||days<=0||days>3650||!thesis||!exit||thesis.length>2000||exit.length>2000)throw Error("Investmentdaten, Begründung und Ausstiegsplan vollständig angeben.");
+ const profit=target-cost-fees;return {title,quantity,cost,target,fees,days,thesis,exit,profit,roi:profit/cost*100,perDay:profit/days};
+}
+export function productionJob(v,now=Date.now()){
+ const title=String(v.title||"").trim(),slots=amount(v.slots),cost=amount(v.cost),hours=Number(v.hours);
+ if(!title||title.length>160||!slots||cost===null||v.hours===""||!Number.isFinite(hours)||hours<=0||hours>8760)throw Error("Produkt, belegte Slots, Kosten und Reststunden prüfen.");
+ return {title,slots,cost,hours,readyAt:now+Math.round(hours*3600000),status:"running"};
+}
