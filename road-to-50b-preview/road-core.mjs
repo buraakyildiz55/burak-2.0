@@ -56,3 +56,28 @@ export function reconcilePlan(incoming,existing,date){
 }
 export function prompt(chat,context,task="",date=day()){return "ROAD TO 50B | "+date+" | Chat "+String(chat).padStart(2,"0")+" – "+CHATS[chat]+"\nAccount: Its_Burak55 | Profil: Apple | Ziel: 50B liquide Coins\n"+context+"\nAuftrag: "+(task||REQUESTS[chat])+"\nPrüfe aktuelle Quellen, unterscheide bestätigte Daten und Schätzungen. Keine fehlenden Werte als null interpretieren. Berücksichtige offene Positionen und Kapitalbindung. Gib eine konkrete Empfehlung, bei Bedarf genau einen nächsten Schritt. Keine Screenshots verlangen, wenn schriftliche Daten ausreichen. Für Aufgaben: Erkläre Zweck und Abschlusskriterium. Bei fehlendem Budget keine Käufe freigeben."+(chat===0&&!task?"\nErstelle zusätzlich einen JSON-Tagesplan (ohne Markdown) im Format "+JSON.stringify({date,tasks:[{id:"marktcheck",chat:1,title:"Beispielaufgabe",prompt:"Konkreter Auftrag",purpose:"Warum?",steps:["Erste konkrete Handlung","Nächste Handlung"],finish:"Messbares Abschlusskriterium",minutes:10}]})+". Liefere einen vollständigen Ersatzplan für die noch offenen Aufgaben, keine Ergänzungsliste. Verwende vorhandene stabile IDs für unveränderte Aufgaben (ohne Datumspräfix), wiederverwende erledigte IDs niemals für andere Aufgaben, vermeide inhaltliche Wiederholungen und plane erledigte Aufgaben nicht erneut ein. Wartende Aufgaben bleiben erhalten; beschreibe jede neue Aufgabe in einfacher Sprache mit Zweck, einer übersichtlichen To-do-Liste aus 3–6 konkreten, einzeln ausführbaren Schritten (inklusive App-Bereich, Chatnummer oder Ingame-Menü), Abschlusskriterium und Minuten. Keine vagen Schritte wie 'Wirtschaftlichkeit prüfen' ohne Erklärung. Unterscheide reine Prüfung, Warten und abgeschlossenen Verkauf. Ersetze die Beispielaufgabe durch echte Aufgaben, Chatnummern 0–6.": "");}
 export function validChatLink(s){if(!s)return "";const u=new URL(s);if(u.protocol!=="https:"||!["chatgpt.com","chat.openai.com"].includes(u.hostname)||!/^\/(?:c\/|g\/)/.test(u.pathname))throw Error("Bitte einen direkten ChatGPT-Chatlink verwenden.");return u.href;}
+
+export function marketCandidates(payload,query="",feePct=null,now=Date.now()){
+ if(!payload?.success||!Number.isFinite(payload.lastUpdated)||payload.lastUpdated<=0||!payload.products)throw Error("Ungültige Bazaar-Daten.");
+ if(feePct!==null&&(!Number.isFinite(feePct)||feePct<0||feePct>=100))throw Error("Gebühr muss zwischen 0 und unter 100 Prozent liegen.");
+ const q=query.trim().toUpperCase().replace(/ /g,"_"),stale=now-payload.lastUpdated>300000||payload.lastUpdated-now>60000;
+ const book=x=>Array.isArray(x)?x.filter(o=>Number.isFinite(o.pricePerUnit)&&o.pricePerUnit>0&&Number.isFinite(o.amount)&&o.amount>0):[];
+ return Object.entries(payload.products).filter(([id])=>!q||id.includes(q)).flatMap(([id,p])=>{
+  const bids=book(p.sell_summary),asks=book(p.buy_summary);if(!bids.length||!asks.length)return [];
+  const bid=Math.max(...bids.map(o=>o.pricePerUnit)),ask=Math.min(...asks.map(o=>o.pricePerUnit));
+  if(ask<=bid)return [];
+  const buy=bid+0.1,sell=ask-0.1,spread=sell-buy,week=p.quick_status;
+  const volume=Number.isFinite(week?.buyMovingWeek)&&Number.isFinite(week?.sellMovingWeek)?Math.min(week.buyMovingWeek,week.sellMovingWeek):null;
+  const profit=feePct===null||stale?null:sell*(1-feePct/100)-buy;
+  return [{id,bid,ask,buy,sell,spread,volume,profit,roi:profit===null?null:profit/buy*100,stale}];
+ }).filter(x=>x.spread>0).sort((a,b)=>(b.volume??-1)-(a.volume??-1)).slice(0,25);
+}
+export function electionSummary(payload){
+ if(!payload?.success||typeof payload.mayor?.name!=="string"||!Number.isFinite(payload.lastUpdated)||payload.lastUpdated<=0)throw Error("Ungültige Mayor-Daten.");
+ const mayor=payload.mayor;
+ return {name:mayor.name,perks:Array.isArray(mayor.perks)?mayor.perks.filter(p=>typeof p?.name==="string").map(p=>({name:p.name,description:typeof p.description==="string"?p.description:""})):null,asOf:payload.lastUpdated};
+}
+export function accountFields(v){
+ const keys=["level","magicalPower","minionSlots","hotm","hotf","garden","catacombs","farming","mining","foraging","fishing","hunting"];
+ return Object.fromEntries(keys.map(k=>[k,amount(v[k])]));
+}
