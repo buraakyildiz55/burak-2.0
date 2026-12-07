@@ -78,7 +78,7 @@ export function electionSummary(payload){
  return {name:mayor.name,perks:Array.isArray(mayor.perks)?mayor.perks.filter(p=>typeof p?.name==="string").map(p=>({name:p.name,description:typeof p.description==="string"?p.description:""})):null,asOf:payload.lastUpdated};
 }
 export function accountFields(v){
- const keys=["level","magicalPower","minionSlots","hotm","hotf","garden","catacombs","farming","mining","foraging","fishing","hunting"];
+ const keys=["level","magicalPower","minionSlots","hotm","hotf","garden","catacombs","farming","mining","foraging","fishing","hunting","combat","enchanting","alchemy","taming","carpentry","zombie","spider","wolf","enderman","blaze","vampire","mithrilPowder","gemstonePowder","glacitePowder"];
  return Object.fromEntries(keys.map(k=>[k,amount(v[k])]));
 }
 
@@ -225,4 +225,55 @@ export function ledgerReversal(entry,date){
  if(!entry||entry.status!=="confirmed"||entry.positionId||entry.reverses||entry.reversedBy||!["trade","income","expense"].includes(entry.kind)||!entry.id||!Number.isSafeInteger(net(entry)))throw Error("Buchung kann nicht separat storniert werden.");
  const delta=-net(entry);
  return {kind:delta>=0?"income":"expense",title:"Storno: "+String(entry.title).slice(0,190),date,cost:delta<0?-delta:0,revenue:delta>=0?delta:0,fees:0,status:"confirmed",category:entry.category||"unclassified",reverses:entry.id};
+}
+
+export const PROFILE_SECTIONS={gear:"Armor, Weapons, Equipment, Pets",access:"Collections, Rezepte, Freischaltungen",progress:"Garden, Hunting, Attributes, sonstiger Fortschritt"};
+export function accountDetails(v){return Object.fromEntries(Object.keys(PROFILE_SECTIONS).map(k=>[k,optionalText(v[k],8000)]));}
+export function recoveryPlan(payload,current,uid){
+ const report=inspectBackup(payload),keys=["tasks","ledger","settings","positions"],entries=[];
+ if(!uid||payload.ownerUid!==uid)throw Error("Wiederherstellung nur mit einem Backup desselben Kontos (ab V1.0 RC).");
+ if(payload.syncState!=="synced")throw Error("Nur vollständig synchronisierte Backups sind wiederherstellbar.");
+ if(keys.some(k=>!Array.isArray(current[k])||current[k].length))throw Error("Wiederherstellung nur in einen vollständig leeren Datenbestand. Bestehende Daten bleiben geschützt.");
+ const fail=()=>{throw Error("Backup enthält ungültige oder nicht unterstützte Datensätze.");};
+ const isDate=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x));
+ const isTime=x=>typeof x==="string"&&Number.isFinite(Date.parse(x));
+ const str=(v,max=200)=>typeof v==="string"&&v.length<=max;
+ const nonneg=x=>Number.isSafeInteger(x)&&x>=0;
+ const optCoin=x=>x==null||nonneg(x);
+ const obj=x=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
+ function safe(v,depth=0){
+  if(depth>12)fail();
+  if(v===null||typeof v==="boolean"||typeof v==="string"&&v.length<=50000||typeof v==="number"&&Number.isFinite(v))return;
+  if(Array.isArray(v)){if(v.length>1000)fail();v.forEach(x=>safe(x,depth+1));return;}
+  if(!obj(v)||Object.keys(v).length>150)fail();
+  for(const [k,x] of Object.entries(v)){if(!/^[a-zA-Z0-9_:-]{1,160}$/.test(k)||["__proto__","constructor","prototype"].includes(k)||/^__.*__$/.test(k))fail();safe(x,depth+1);}
+ }
+ const categories=["auction","bazaar","craft","passive","active","investment","other","unclassified"];
+ for(const c of keys)for(const record of payload.data[c]){
+  if(!obj(record)||!/^[a-zA-Z0-9_:-]{1,240}$/.test(record.id)||/^__.*__$/.test(record.id)||JSON.stringify(record).length>50000)fail();
+  safe(record);const {id,updatedAt,...v}=record;
+  if(c==="tasks"){if(!isDate(v.date)||!str(v.title)||!v.title.trim()||!str(v.prompt,10000)||!Number.isInteger(v.chat)||v.chat<0||v.chat>6||v.steps!=null&&(!Array.isArray(v.steps)||v.steps.some(x=>!str(x,800)))||v.checkedSteps!=null&&(!Array.isArray(v.checkedSteps)||v.checkedSteps.some(x=>!str(x,800))))fail();}
+  if(c==="ledger"){if(!isDate(v.date)||v.status!=="confirmed"||!["trade","income","expense"].includes(v.kind)||!str(v.title,300)||![v.cost,v.revenue,v.fees].every(nonneg)||!Number.isSafeInteger(net(v))||v.category!=null&&!categories.includes(v.category))fail();}
+  if(c==="positions"){if(!str(v.title)||!isDate(v.date)||!["open","closed"].includes(v.status)||!nonneg(v.cost))fail();if(v.remainingQuantity!=null&&(!nonneg(v.quantity)||v.quantity===0||!nonneg(v.remainingQuantity)||v.remainingQuantity>v.quantity||!nonneg(v.remainingCost)||v.remainingCost>v.cost||((v.remainingQuantity===0)!==(v.status==="closed"))||v.remainingQuantity===0&&v.remainingCost!==0))fail();}
+  if(c==="settings"){
+   if(id==="balance"||v.kind==="balanceSnapshot"){if(!isTime(v.asOf)||![v.purse,v.bank,v.bound,v.networth].every(optCoin))fail();balanceSnapshot(v);}
+   else if(id==="account"){if(!obj(v.metrics)||Object.values(v.metrics).some(x=>!optCoin(x))||!str(v.notes??"",50000)||!isTime(v.asOf)||v.details!=null&&(!obj(v.details)||Object.values(v.details).some(x=>!str(x,8000))))fail();}
+   else if(id==="capital"){if(!obj(v.budgets)||!optCoin(v.reserve)||Object.values(v.budgets).some(x=>!optCoin(x)))fail();}
+   else if(id==="strategy"){if(!str(v.notes??"",50000)||!(str(v.hours??"",30)||nonneg(v.hours)))fail();}
+   else if(id==="links"){for(let i=0;i<7;i++)validChatLink(v["chat"+i]);}
+   else if(v.kind==="note"){if(!id.startsWith("note_")||!str(v.title,120)||!str(v.body,20000))fail();}
+   else if(v.kind==="session"){if(!isDate(v.date)||!nonneg(v.minutes)||v.minutes<1||v.minutes>1440||!categories.includes(v.category))fail();}
+   else if(v.kind==="method"){Object.assign(v,methodScenario(v));}
+   else if(v.kind==="investmentScenario"){Object.assign(v,investmentScenario(v));}
+   else if(v.kind==="setup"){Object.assign(v,setupPlan(v));}
+   else if(v.kind==="production"){if(!["running","collected"].includes(v.status)||!Number.isFinite(v.readyAt))fail();productionJob(v);}
+   else if(v.kind==="marketObservation"){if(!str(v.item,160)||!Number.isFinite(v.asOf)||![v.instantBuy,v.instantSell].every(x=>Number.isFinite(x)&&x>0))fail();}
+   else fail();
+  }
+  entries.push({collection:c,id,value:v});
+ }
+ if(!entries.length||entries.length>200||JSON.stringify(entries).length>2000000)throw Error("Wiederherstellung unterstützt 1–200 Datensätze und maximal 2 MB pro Vorgang.");
+ const ledger=new Map(payload.data.ledger.map(x=>[x.id,x])),positions=new Map(payload.data.positions.map(x=>[x.id,x]));
+ for(const x of ledger.values()){if(x.positionId&&!positions.has(x.positionId))fail();if(x.reverses&&ledger.get(x.reverses)?.reversedBy!==x.id)fail();if(x.reversedBy&&ledger.get(x.reversedBy)?.reverses!==x.id)fail();}
+ return {entries,counts:report.counts,exportedAt:report.exportedAt};
 }
