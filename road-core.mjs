@@ -321,3 +321,33 @@ export function sessionRoutine(value){
  const rest=minutes-start-end,plan=minutes>=30?Math.min(10,Math.floor(rest*.12)):0;
  return {minutes,start,plan,work:rest-plan,end,mode:minutes<15?"Kontrollsession":minutes<45?"Kurzsession":minutes<120?"Fokussession":"Lange Session"};
 }
+
+export function profileImport(payload,current={},now=Date.now()){
+ const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
+ if(!obj(payload)||payload.format!=="road50b-profile-v1"||payload.player!=="Its_Burak55"||payload.profile!=="Apple"||!["Ingame","SkyCrypt","Hypixel"].includes(payload.source)||typeof payload.observedAt!=="string"||!Number.isFinite(Date.parse(payload.observedAt))||Date.parse(payload.observedAt)>now||!obj(payload.metrics))throw Error("Account, Profil, Quelle, Datenstand oder Format ungültig.");
+ const allowed=Object.keys(accountFields({})),changes=[],metrics={...current.metrics},metricSources={...current.metricSources};
+ const observedAt=new Date(payload.observedAt).toISOString();
+ for(const [k,v] of Object.entries(payload.metrics)){
+  if(!allowed.includes(k))throw Error("Unbekanntes Accountfeld: "+k);
+  if(v===null)continue;
+  if(!Number.isSafeInteger(v)||v<0)throw Error("Ungültiger Accountwert: "+k);
+  const old=metrics[k]??null,oldAt=metricSources[k]?.asOf||current.asOf;
+  if(old!==null&&(!Number.isFinite(Date.parse(oldAt))||Date.parse(oldAt)>Date.parse(observedAt)))throw Error("Vorhandener Wert ist neuer oder undatiert: "+k+". Nicht überschrieben.");
+  changes.push({key:k,before:old,after:v});
+  metrics[k]=v;metricSources[k]={source:payload.source,asOf:observedAt};
+ }
+ if(!changes.length)throw Error("Keine bestätigten Werte vorhanden.");
+ // Preserve old timestamps for unaffected values; do not make a whole profile look fresh.
+ for(const k of allowed)if(metrics[k]!=null&&!metricSources[k])metricSources[k]={source:"manuell",asOf:current.asOf||null};
+ return {changes,metrics,metricSources,source:payload.source,observedAt};
+}
+export function calendarChecks(tasks,settings,now=Date.now()){
+ const rows=upcomingChecks(tasks,settings,now).filter(x=>Number.isSafeInteger(x.at)&&x.at<=now+366*86400000&&typeof x.id==="string"&&x.id.length<=240&&typeof x.title==="string").slice(0,100);
+ if(!rows.length)throw Error("Keine kommenden Kontrollen innerhalb der nächsten 366 Tage.");
+ const stamp=t=>new Date(t).toISOString().replace(/[-:]|\.\d{3}/g,"");
+ const escape=s=>String(s).replace(/\\/g,"\\\\").replace(/\r\n|\r|\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/[\x00-\x1f\x7f]/g," ");
+ const fold=line=>{const enc=new TextEncoder();let out="",bytes=0;for(const c of line){const n=enc.encode(c).length;if(bytes+n>75){out+="\r\n ";bytes=1;}out+=c;bytes+=n;}return out;};
+ const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ROAD TO 50B//Kontrollen//DE","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
+ for(const x of rows){const uid=encodeURIComponent(x.kind+"-"+x.id+"-"+x.at)+"@road50b.local";lines.push("BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+stamp(now),"DTSTART:"+stamp(x.at),"DTEND:"+stamp(x.at+300000),"SUMMARY:"+escape("ROAD TO 50B: "+x.title.slice(0,150)),"DESCRIPTION:"+escape("Manuelle Kontrolle. Termin ist eine Momentaufnahme. Änderungen in der App werden nicht automatisch übertragen."),"BEGIN:VALARM","TRIGGER:PT0M","ACTION:DISPLAY","DESCRIPTION:ROAD TO 50B Kontrolle","END:VALARM","END:VEVENT");}
+ lines.push("END:VCALENDAR");return {count:rows.length,text:lines.map(fold).join("\r\n")+"\r\n"};
+}
