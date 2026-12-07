@@ -288,3 +288,36 @@ export function coflBins(payload,tag,now=Date.now()){
  const entries=payload.filter(a=>a&&a.tag===tag&&a.bin===true&&typeof a.uuid==="string"&&/^[a-f0-9-]{32,36}$/i.test(a.uuid)&&Number.isSafeInteger(a.startingBid)&&a.startingBid>0&&Number.isSafeInteger(a.count)&&a.count>0&&typeof a.end==="string"&&Date.parse(a.end)>now&&typeof a.itemName==="string").map(a=>({uuid:a.uuid,name:a.itemName,price:a.startingBid,count:a.count,tier:typeof a.tier==="string"?a.tier:"unbekannt",reforge:typeof a.reforge==="string"?a.reforge:"unbekannt",end:a.end})).sort((a,b)=>a.price-b.price).slice(0,10);
  return {tag,receivedAt:now,entries};
 }
+
+export function coflSold(payload,tag,now=Date.now()){
+ if(!Array.isArray(payload))throw Error("Unerwartete SkyCofl-Antwort.");
+ const seen=new Set(),entries=[];
+ for(const a of payload){
+  if(!a||a.tag!==tag||a.bin!==true||typeof a.uuid!=="string"||!/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(a.uuid)||!Number.isSafeInteger(a.highestBidAmount)||a.highestBidAmount<=0||!Number.isSafeInteger(a.count)||a.count<=0||typeof a.itemName!=="string"||typeof a.end!=="string"||!Number.isFinite(Date.parse(a.end))||Date.parse(a.end)>now)continue;
+  const key=a.uuid.replace(/-/g,"").toLowerCase();if(seen.has(key))continue;seen.add(key);
+  const end=Date.parse(a.end),start=typeof a.start==="string"?Date.parse(a.start):NaN;
+  entries.push({uuid:a.uuid,name:a.itemName,price:a.highestBidAmount,count:a.count,tier:typeof a.tier==="string"?a.tier:"unbekannt",end,duration:Number.isFinite(start)&&start<=end?(end-start)/60000:null});
+ }
+ entries.sort((a,b)=>b.end-a.end);
+ return {tag,receivedAt:now,returned:payload.length,entries:entries.slice(0,10)};
+}
+export function saleSampleStats(entries,count=1){
+ const rows=entries.filter(a=>a.count===count&&Number.isSafeInteger(a.price)&&a.price>0&&Number.isFinite(a.end)).sort((a,b)=>b.end-a.end),prices=rows.map(a=>a.price).sort((a,b)=>a-b),n=prices.length;
+ const median=xs=>xs.length?(xs.length%2?xs[(xs.length-1)/2]:(xs[xs.length/2-1]+xs[xs.length/2])/2):null;
+ const span=n>1?(rows[0].end-rows[n-1].end)/60000:null,durations=rows.map(a=>a.duration).filter(a=>Number.isFinite(a)&&a>=0).sort((a,b)=>a-b);
+ return {n,mean:n?prices.reduce((s,p)=>s+p/n,0):null,median:median(prices),min:n?prices[0]:null,max:n?prices[n-1]:null,spanMinutes:span,gapMinutes:n>1?span/(n-1):null,medianDuration:median(durations),durationCount:durations.length};
+}
+export function ahProfit(v){
+ const buy=amount(v.buy),sell=amount(v.sell),extra=amount(v.extra),fee=v.fee===""||v.fee==null?NaN:Number(v.fee);
+ if(!buy||sell===null||extra===null||!Number.isFinite(fee)||fee<0||fee>=100||!Number.isSafeInteger(buy+extra))throw Error("Einkauf, Verkauf, Zusatzkosten und tatsächlichen Gebührensatz prüfen.");
+ const fees=Math.ceil(sell*fee/100),net=sell-buy-extra-fees;
+ if(!Number.isSafeInteger(net))throw Error("Betrag zu groß.");
+ return {fees,net,roi:net/(buy+extra)*100};
+}
+
+export function sessionRoutine(value){
+ const minutes=amount(value);if(!minutes||minutes>1440)throw Error("Spielzeit zwischen 1 und 1440 Minuten.");
+ const start=Math.min(10,Math.max(1,Math.floor(minutes*.12))),end=minutes>=2?Math.min(10,Math.max(1,Math.floor(minutes*.10))):0;
+ const rest=minutes-start-end,plan=minutes>=30?Math.min(10,Math.floor(rest*.12)):0;
+ return {minutes,start,plan,work:rest-plan,end,mode:minutes<15?"Kontrollsession":minutes<45?"Kurzsession":minutes<120?"Fokussession":"Lange Session"};
+}
