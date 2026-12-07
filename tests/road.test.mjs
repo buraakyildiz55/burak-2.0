@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks,balanceSnapshot,balanceHistory,inspectBackup,upcomingChecks,auctionSample,bazaarObservation,observationSeries,ledgerReversal,accountDetails,recoveryPlan,itemTag,coflBins,coflSold,saleSampleStats,ahProfit,sessionRoutine,profileImport,calendarChecks} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks,balanceSnapshot,balanceHistory,inspectBackup,upcomingChecks,auctionSample,bazaarObservation,observationSeries,ledgerReversal,accountDetails,recoveryPlan,itemTag,coflBins,coflSold,saleSampleStats,ahProfit,sessionRoutine,profileImport,calendarChecks,SESSION_STEPS,guidedProgress} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -99,3 +99,5 @@ const importedAccountBackup={...recovery,data:{...empty,settings:[{id:"account",
 assert.equal(recoveryPlan(importedAccountBackup,empty,"test-only").entries.length,1);
 assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics}]}},empty,"test-only"));
 assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics,metricSources:{combat:{source:"unknown",asOf:"bad"}}}]}},empty,"test-only"));
+
+assert.equal(SESSION_STEPS.length,10);assert.ok(SESSION_STEPS.every(s=>s.instructions.length>=3&&s.check&&s.page));assert.equal(guidedProgress(10),10);assert.equal(guidedProgress(11),0);assert.equal(guidedProgress(-1),0);
