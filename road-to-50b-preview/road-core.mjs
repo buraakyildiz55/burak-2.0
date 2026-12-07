@@ -151,3 +151,55 @@ export function localPlan(input,date){
  add("local_strategy",0,"Strategieentscheidung einholen","Vergleiche aktuelle Methoden und liefere den nächsten sinnvollen Schritt.","Regelbasierte Planung ersetzt keine KI- oder Live-Marktanalyse.",["Aktuellen Tagesprompt kopieren und in Chat 00 öffnen.","Empfehlung prüfen und tatsächliche Entscheidung als Ergebnis speichern."],"Nächster Schritt bestätigt.",10);
  return {date,tasks,remainingMinutes:left};
 }
+
+export function methodScenario(v){
+ const title=String(v.title||"").trim(),type=String(v.type||""),capital=amount(v.capital),recoverable=amount(v.recoverable),revenue=amount(v.revenue),cost=amount(v.cost),fees=amount(v.fees),hours=Number(v.hours),activeMinutes=amount(v.activeMinutes);
+ if(!title||title.length>160||!["minion","forge","active","other"].includes(type)||[capital,recoverable,revenue,cost,fees,activeMinutes].some(x=>x===null)||recoverable>capital||v.hours===""||!Number.isFinite(hours)||hours<=0||hours>87600||activeMinutes>hours*60)throw Error("Methode, Kapital, Restwert, Erlös, Kosten, Gebühren und Zeiten vollständig prüfen.");
+ const profit=revenue-cost-fees,netPerDay=profit/hours*24,netPerActiveHour=activeMinutes?profit*60/activeMinutes:null,atRisk=capital-recoverable;
+ return {title,type,capital,recoverable,revenue,cost,fees,hours,activeMinutes,profit,netPerDay,netPerActiveHour,roi:capital?profit/capital*100:null,paybackDays:netPerDay>0?capital/netPerDay:null,lossRecoveryDays:netPerDay>0?atRisk/netPerDay:null};
+}
+export function investmentScenario(v){
+ const title=String(v.title||"").trim(),quantity=amount(v.quantity),cost=amount(v.cost),target=amount(v.target),fees=amount(v.fees),days=Number(v.days),thesis=String(v.thesis||"").trim(),exit=String(v.exit||"").trim();
+ if(!title||title.length>160||!quantity||!cost||target===null||fees===null||v.days===""||!Number.isFinite(days)||days<=0||days>3650||!thesis||!exit||thesis.length>2000||exit.length>2000)throw Error("Investmentdaten, Begründung und Ausstiegsplan vollständig angeben.");
+ const profit=target-cost-fees;return {title,quantity,cost,target,fees,days,thesis,exit,profit,roi:profit/cost*100,perDay:profit/days};
+}
+export function productionJob(v,now=Date.now()){
+ const title=String(v.title||"").trim(),slots=amount(v.slots),cost=amount(v.cost),hours=Number(v.hours);
+ if(!title||title.length>160||!slots||cost===null||v.hours===""||!Number.isFinite(hours)||hours<=0||hours>8760)throw Error("Produkt, belegte Slots, Kosten und Reststunden prüfen.");
+ return {title,slots,cost,hours,readyAt:now+Math.round(hours*3600000),status:"running"};
+}
+
+export function setupPlan(v){
+ const title=String(v.title||"").trim(),requirements=String(v.requirements||"").trim(),equipment=String(v.equipment||"").trim(),status=String(v.status||""),capital=amount(v.capital),recoverable=amount(v.recoverable),prep=Number(v.prep),baseline=amount(v.baseline),target=amount(v.target),budget=amount(v.budget);
+ if(!title||title.length>160||!requirements||!equipment||requirements.length>4000||equipment.length>8000||!["unknown","missing","ready"].includes(status)||[capital,recoverable,baseline,target,budget].some(x=>x===null)||recoverable>capital||v.prep===""||!Number.isFinite(prep)||prep<0||prep>87600)throw Error("Setup, Voraussetzungen, Kosten, Budget und Nettoraten vollständig angeben.");
+ const delta=target-baseline,loss=capital-recoverable,opportunityCost=prep*baseline,breakEven=delta>0?(loss+opportunityCost)/delta:null;
+ return {title,requirements,equipment,status,capital,recoverable,prep,baseline,target,budget,delta,loss,opportunityCost,breakEven,withinBudget:capital<=budget};
+}
+export function dueChecks(tasks,settings,now=Date.now()){
+ const out=[];
+ for(const t of tasks)if(!t.done&&!t.archived&&Number.isFinite(t.waitUntil)&&t.waitUntil>0&&t.waitUntil<=now)out.push({kind:"task",id:t.id,title:t.title,at:t.waitUntil});
+ for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt<=now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
+ return out.sort((a,b)=>a.at-b.at);
+}
+
+export function balanceSnapshot(v,now=Date.now()){
+ const purse=amount(v.purse),bank=amount(v.bank),bound=amount(v.bound),networth=amount(v.networth);
+ if(purse!==null&&bank!==null&&!Number.isSafeInteger(purse+bank))throw Error("Liquidität zu groß.");
+ return {purse,bank,bound,networth,asOf:new Date(now).toISOString()};
+}
+export function balanceHistory(settings){
+ return settings.filter(x=>x.kind==="balanceSnapshot"&&typeof x.asOf==="string"&&Number.isFinite(Date.parse(x.asOf))).sort((a,b)=>Date.parse(b.asOf)-Date.parse(a.asOf)).map(x=>({...x,liquid:Number.isSafeInteger(x.purse)&&x.purse>=0&&Number.isSafeInteger(x.bank)&&x.bank>=0&&Number.isSafeInteger(x.purse+x.bank)?x.purse+x.bank:null}));
+}
+export function inspectBackup(payload){
+ const keys=["tasks","ledger","settings","positions"];
+ if(!payload||payload.format!=="road-to-50b-v1"||!Number.isFinite(Date.parse(payload.exportedAt))||!payload.data||typeof payload.data!=="object")throw Error("Kein gültiges ROAD TO 50B Backup.");
+ const counts={};
+ for(const k of keys){const a=payload.data[k];if(!Array.isArray(a))throw Error("Sammlung fehlt: "+k);const seen=new Set();for(const x of a){if(!x||typeof x.id!=="string"||!x.id||seen.has(x.id))throw Error("Fehlende oder doppelte ID in "+k);seen.add(x.id);}counts[k]=a.length;}
+ return {exportedAt:payload.exportedAt,counts,cache:payload.syncState==="cache",pending:payload.syncState==="pending"};
+}
+export function upcomingChecks(tasks,settings,now=Date.now()){
+ const out=[];
+ for(const t of tasks)if(!t.done&&!t.archived&&Number.isFinite(t.waitUntil)&&t.waitUntil>now)out.push({kind:"task",id:t.id,title:t.title,at:t.waitUntil});
+ for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt>now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
+ return out.sort((a,b)=>a.at-b.at);
+}
