@@ -101,3 +101,8 @@ assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings
 assert.throws(()=>recoveryPlan({...importedAccountBackup,data:{...empty,settings:[{id:"account",metrics:onlyImported.metrics,metricSources:{combat:{source:"unknown",asOf:"bad"}}}]}},empty,"test-only"));
 
 assert.equal(SESSION_STEPS.length,10);assert.ok(SESSION_STEPS.every(s=>s.instructions.length>=3&&s.check&&s.page));assert.equal(guidedProgress(10),10);assert.equal(guidedProgress(11),0);assert.equal(guidedProgress(-1),0);
+
+assert.deepEqual(parsePlan("Strategiebericht\n\n"+'\x60\x60\x60json\n'+JSON.stringify(p)+'\n\x60\x60\x60\nEnde',p.date),validatePlan(p,p.date));
+assert.throws(()=>parsePlan("Nur ein Bericht ohne JSON",p.date),/unvollständig/);
+assert.throws(()=>parsePlan(('\x60\x60\x60json\n'+JSON.stringify(p)+'\n\x60\x60\x60\n').repeat(2),p.date));
+assert.match(prompt(0,"Kontext","",d),/ausschließlich/);

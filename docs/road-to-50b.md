@@ -71,3 +71,5 @@ RC6 CI #56 passed and RC6 published. Owner supplied a screenshot of published Fi
 
 ## 1.0.1
 Owner accepted and installed V1.0.0. Added ordered, per-device/per-user persisted, explicitly confirmed session guide covering login, open orders, accounting, balances, plan/budget, execution, recording, task status, end reconciliation and active time/sync. Direct navigation, undo last confirmation, reset only after completion. No automatic verification of in-game actions, no cloud writes from guide, no cross-device checklist synchronization. Existing reference chapters remain. Isolated regression tests for sequence, navigation, persistence; CI required before publish.
+
+V1.0.1 follow-up: owner encountered prose instead of plan JSON. Explicit JSON-only prompt, correction-prompt button, and strict extraction of one complete fenced JSON block from surrounding prose; multiple blocks or prose-only rejected. Existing plan validation/confirmation unchanged. Added regression tests. No production data touched.
