@@ -27,3 +27,6 @@ Structured manually confirmed account fields, public Mayor/election read on requ
 
 ## 0.3.0-dev.2
 User confirmed installation, real Bazaar and Mayor read, account form save. Bundled collapsible market panels, capital allocation with explicit reserve and over-allocation check, manual trade scenario calculator. No automatic financial entries. Hosted AI still requires approval; local open-source SIWC is a separate possible path, no secret keys or paid service added. Real-account acceptance pending.
+
+## 0.4.0-dev.1
+User confirmed installation and visibility of collapsible panels, calculator and capital plan. Added budget-limited Bazaar candidate screening (not time-to-fill predictions), quantity/cost tracking with transactional partial-sale ledger entries, income categories, session capture, monthly statistics. No historical market series, live AH execution data or integrated AI. Legacy positions remain manual. Tests use mock transactions; real cloud transaction and sync acceptance pending. No new collection or paid dependency.
