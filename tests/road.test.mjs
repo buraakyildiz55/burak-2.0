@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -31,3 +31,9 @@ assert.equal(reconcilePlan(newTasks,[waiting],d).some(x=>x.id===waiting.id),fals
 assert.throws(()=>reconcilePlan([{id:"waiting",date:d,chat:1,title:"Other",prompt:"x"}],[waiting],d),/wartende Aufgaben-ID/);
 const stepTask={chat:2,steps:["A","B"]};assert.deepEqual(stepProgress(stepTask,"A",true),["A"]);assert.deepEqual(stepProgress({...stepTask,checkedSteps:["A","old"]},"B",true),["A","B"]);assert.deepEqual(stepProgress({...stepTask,checkedSteps:["A"]},"A",false),[]);assert.throws(()=>stepProgress(stepTask,"other",true));assert.deepEqual(visibleTasks([{id:"a",date:"2026-12-06",waitUntil:123},{id:"b",date:"2026-12-06",done:true,waitUntil:123},{id:"c",date:"2026-12-07"},{id:"d",date:"2026-12-08",waitUntil:123}],"2026-12-07").map(x=>x.id),["a","c"]);
 console.log("Road core tests passed");
+const marketNow=1700000000000;
+const market={success:true,lastUpdated:marketNow,products:{TEST:{sell_summary:[{pricePerUnit:100,amount:50}],buy_summary:[{pricePerUnit:120,amount:50}],quick_status:{buyMovingWeek:500,sellMovingWeek:600}},MISSING:{}}};
+const candidate=marketCandidates(market,"TEST",1,marketNow)[0];assert.equal(candidate.volume,500);assert.ok(Math.abs(candidate.profit-18.601)<0.00001);
+assert.equal(marketCandidates(market,"",null,marketNow)[0].profit,null);assert.equal(marketCandidates(market,"",1,marketNow+300001)[0].profit,null);assert.throws(()=>marketCandidates(market,"",100,marketNow));
+assert.deepEqual(electionSummary({success:true,lastUpdated:marketNow,mayor:{name:"Test",perks:[{name:"Perk",description:"Desc"}]}}),{name:"Test",perks:[{name:"Perk",description:"Desc"}],asOf:marketNow});
+assert.throws(()=>electionSummary({success:false}));assert.equal(accountFields({level:"281",minionSlots:"0"}).level,281);assert.equal(accountFields({level:"281",minionSlots:"0"}).minionSlots,0);assert.equal(accountFields({}).level,null);
