@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob,setupPlan,dueChecks,balanceSnapshot,balanceHistory,inspectBackup,upcomingChecks} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -60,3 +60,9 @@ assert.equal(productionJob({title:"Test",slots:"2",cost:"100",hours:"1.5"},0).re
 const setup=setupPlan({title:"Test",requirements:"Test",equipment:"Test",status:"missing",capital:"1000",recoverable:"600",budget:"900",prep:"2",baseline:"100",target:"200"});
 assert.equal(setup.delta,100);assert.equal(setup.breakEven,6);assert.equal(setup.withinBudget,false);assert.equal(setupPlan({...setup,target:100}).breakEven,null);assert.throws(()=>setupPlan({...setup,recoverable:1100}));
 assert.deepEqual(dueChecks([{id:"a",title:"A",waitUntil:100},{id:"b",title:"B",waitUntil:90,done:true}],[{id:"f",title:"Forge",kind:"production",status:"running",readyAt:50}],100).map(x=>x.id),["f","a"]);
+
+const bs=balanceSnapshot({purse:"100",bank:"200",bound:"50",networth:"800"},0);assert.equal(bs.networth,800);
+const hist=balanceHistory([{...bs,id:"a",kind:"balanceSnapshot"},{...bs,id:"b",kind:"balanceSnapshot",purse:null,asOf:"2026-12-07T00:00:00Z"}]);assert.equal(hist[0].liquid,null);assert.equal(hist[1].liquid,300);
+assert.equal(inspectBackup({format:"road-to-50b-v1",exportedAt:"2026-12-07T00:00:00Z",data:{tasks:[],ledger:[],settings:[{id:"a"}],positions:[]}}).counts.settings,1);
+assert.throws(()=>inspectBackup({format:"road-to-50b-v1",exportedAt:"2026-12-07T00:00:00Z",data:{tasks:[],ledger:[],settings:[{id:"a"},{id:"a"}],positions:[]}}));
+assert.deepEqual(upcomingChecks([{id:"a",title:"A",waitUntil:200},{id:"b",title:"B",waitUntil:90}],[{id:"f",title:"Forge",kind:"production",status:"running",readyAt:150}],100).map(x=>x.id),["f","a"]);

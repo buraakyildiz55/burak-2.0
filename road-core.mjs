@@ -181,3 +181,25 @@ export function dueChecks(tasks,settings,now=Date.now()){
  for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt<=now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
  return out.sort((a,b)=>a.at-b.at);
 }
+
+export function balanceSnapshot(v,now=Date.now()){
+ const purse=amount(v.purse),bank=amount(v.bank),bound=amount(v.bound),networth=amount(v.networth);
+ if(purse!==null&&bank!==null&&!Number.isSafeInteger(purse+bank))throw Error("Liquidität zu groß.");
+ return {purse,bank,bound,networth,asOf:new Date(now).toISOString()};
+}
+export function balanceHistory(settings){
+ return settings.filter(x=>x.kind==="balanceSnapshot"&&typeof x.asOf==="string"&&Number.isFinite(Date.parse(x.asOf))).sort((a,b)=>Date.parse(b.asOf)-Date.parse(a.asOf)).map(x=>({...x,liquid:Number.isSafeInteger(x.purse)&&x.purse>=0&&Number.isSafeInteger(x.bank)&&x.bank>=0&&Number.isSafeInteger(x.purse+x.bank)?x.purse+x.bank:null}));
+}
+export function inspectBackup(payload){
+ const keys=["tasks","ledger","settings","positions"];
+ if(!payload||payload.format!=="road-to-50b-v1"||!Number.isFinite(Date.parse(payload.exportedAt))||!payload.data||typeof payload.data!=="object")throw Error("Kein gültiges ROAD TO 50B Backup.");
+ const counts={};
+ for(const k of keys){const a=payload.data[k];if(!Array.isArray(a))throw Error("Sammlung fehlt: "+k);const seen=new Set();for(const x of a){if(!x||typeof x.id!=="string"||!x.id||seen.has(x.id))throw Error("Fehlende oder doppelte ID in "+k);seen.add(x.id);}counts[k]=a.length;}
+ return {exportedAt:payload.exportedAt,counts,cache:payload.syncState==="cache",pending:payload.syncState==="pending"};
+}
+export function upcomingChecks(tasks,settings,now=Date.now()){
+ const out=[];
+ for(const t of tasks)if(!t.done&&!t.archived&&Number.isFinite(t.waitUntil)&&t.waitUntil>now)out.push({kind:"task",id:t.id,title:t.title,at:t.waitUntil});
+ for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt>now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
+ return out.sort((a,b)=>a.at-b.at);
+}
