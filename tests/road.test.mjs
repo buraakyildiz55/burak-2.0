@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -23,4 +23,10 @@ const newTasks=[{id:"again",date:d,chat:6,title:"  KONTOSTAND ",prompt:"check"},
 const patch=new Map(reconcilePlan(newTasks,old,d).map(x=>[x.id,x.value]));
 assert.equal(patch.get(d+"_old").archived,true);assert.equal(patch.get(d+"_reuse").prompt,"new");assert.equal(patch.has(d+"_again"),false);assert.equal(patch.has(d+"_bz2"),false);assert.equal(patch.has(d+"_finished"),false);assert.equal(patch.has("other"),false);assert.equal(patch.get(d+"_new").done,false);
 assert.throws(()=>reconcilePlan([{id:"finished",date:d,chat:1,title:"Different",prompt:"x"}],old,d),/erledigte Aufgaben-ID/);
+assert.equal(taskStatus({waitUntil:2000},1000),"Wartend");assert.equal(taskStatus({waitUntil:2000},2000),"Kontrolle fällig");assert.equal(taskStatus({done:true,waitUntil:2000},1000),"Erledigt");assert.equal(waitUntil("60",1000),3601000);assert.throws(()=>waitUntil("0"));assert.throws(()=>waitUntil("1.2"));assert.equal(taskExplanation({chat:2}).steps.length,3);assert.equal(validatePlan({...p,tasks:[{...p.tasks[0],purpose:"Zweck",steps:["A","B"],finish:"Ergebnis",minutes:10}]},p.date)[0].minutes,10);
+assert.doesNotMatch(prompt(0,"Kontext","Nur nächste Handlung",d),/JSON-Tagesplan/);
+assert.match(prompt(0,"Kontext","",d),/JSON-Tagesplan/);
+const waiting={id:d+"_waiting",date:d,chat:2,title:"Warte auf Order",waitUntil:2000};
+assert.equal(reconcilePlan(newTasks,[waiting],d).some(x=>x.id===waiting.id),false);
+assert.throws(()=>reconcilePlan([{id:"waiting",date:d,chat:1,title:"Other",prompt:"x"}],[waiting],d),/wartende Aufgaben-ID/);
 console.log("Road core tests passed");

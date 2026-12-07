@@ -9,3 +9,6 @@ Preview cache namespace is scoped to the app path; the existing BURAK 2.0 servic
 
 ## dev.4
 Reimport is a full replacement of open tasks for the selected date, after confirmation and when the task snapshot is synchronized. Omitted open tasks and duplicate normalized titles in the same chat are archived, not deleted. Completed tasks remain stored. Existing task identifiers and completion status are retained where appropriate. Different wording cannot be reliably recognized as semantic duplication; Chat 00 receives current tasks and must avoid repeating completed work. Concurrent imports from two devices are not supported.
+
+## 0.2.0-dev.1
+Optional purpose/steps/finish/minutes in plan schema, backward-compatible with older plans. Task-specific chat 00 prompts no longer request a fresh JSON plan. Wait states with absolute timestamps and visible due status (no notifications or background operations). Omitted waiting tasks retained during replacement; verify existing duplicates manually. Per-task result notes included in later copied prompts (12 latest, up to 2000 characters each), no automatic chat access. Read-only guide with schematic workflow and fictional examples. UI integration and actual writes need real-account testing. No new service or paid dependency.
