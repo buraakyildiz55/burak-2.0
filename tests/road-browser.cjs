@@ -15,6 +15,7 @@ async function signedInSmoke(browser,url){
  function notify(c){watchers[c]?.({docs:state[c].map(x=>({id:x.id,data:()=>x})),metadata:{fromCache:false,hasPendingWrites:false}});}
  export function onSnapshot(c,o,fn){watchers[c]=fn;queueMicrotask(()=>notify(c));return ()=>{};}
  export async function setDoc(r,v){const a=state[r.c],i=a.findIndex(x=>x.id===r.id);if(i<0)a.push({id:r.id,...v});else a[i]={...a[i],...v};queueMicrotask(()=>notify(r.c));}
+ export async function runTransaction(db,fn){const ops=[];const tx={get:async r=>{const x=state[r.c].find(a=>a.id===r.id);return {exists:()=>!!x,data:()=>x};},set:(r,v)=>ops.push([r,v])};await fn(tx);for(const [r,v] of ops)await setDoc(r,v);}
  export const writeBatch=()=>{const ops=[];return{set:(r,v)=>ops.push([r,v]),commit:async()=>{for(const [r,v] of ops)await setDoc(r,v);}};};
  `;
  else return route.abort();
@@ -56,6 +57,11 @@ async function signedInSmoke(browser,url){
  await page.getByText("Bazaar – aktueller Markt",{exact:true}).click();assert.equal(await page.locator('[data-fold="bazaar"]').getAttribute("open"),null);await page.getByText("Flip- und Craft-Rechner",{exact:true}).click();for(const [name,value] of Object.entries({quantity:"10",unitCost:"100",unitSale:"150",fee:"2",extra:"20",hours:"2"}))await page.locator('#tradecalc [name="'+name+'"]').fill(value);await page.getByRole("button",{name:"Berechnen",exact:true}).click();await page.getByText("Modellierter Nettogewinn: 450",{exact:false}).waitFor();
  await page.getByRole("button",{name:"Finanzen",exact:true}).click();await page.getByRole("heading",{name:"Kapitalplanung",exact:true}).waitFor();
  await page.getByRole("button",{name:"Account",exact:true}).click();await page.getByRole("spinbutton",{name:"SkyBlock Level",exact:true}).fill("281");await page.getByRole("button",{name:"Speichern",exact:true}).click();await page.getByRole("button",{name:"Heute",exact:true}).click();await page.getByRole("button",{name:"Account",exact:true}).click();assert.equal(await page.getByRole("spinbutton",{name:"SkyBlock Level",exact:true}).inputValue(),"281");
+ await page.getByRole("button",{name:"Handel",exact:true}).click();
+ await page.locator('#position [name="title"]').fill("Testposition");await page.locator('#position [name="quantity"]').fill("3");await page.locator('#position [name="cost"]').fill("100");page.once("dialog",d=>d.accept());await page.locator('#position button').click();
+ await page.getByText("Testposition",{exact:true}).waitFor();await page.getByText("Verkauf / Teilverkauf buchen",{exact:true}).click();const sale=page.locator('form[data-kind="positionsale"]');await sale.locator('[name="quantity"]').fill("1");await sale.locator('[name="revenue"]').fill("50");await sale.locator('[name="fees"]').fill("1");page.once("dialog",d=>d.accept());await sale.locator("button").click();await page.getByText("2 Stk. offen",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"Finanzen",exact:true}).click();await page.getByText("Testposition · 1 Stk.",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"Erträge",exact:true}).click();await page.getByRole("heading",{name:"Spielzeit erfassen"}).waitFor();
  await page.getByRole("button",{name:"Anleitung",exact:true}).click();
  await page.getByRole("heading",{name:"Anleitung · nur lesbar"}).waitFor();
  assert.equal(await page.locator("main input, main textarea, main button").count(),0);assert.equal(await page.locator("main figure.gamepic img").count(),2);await page.getByRole("heading",{name:"07 · Synchronisierung und Backup"}).waitFor();
