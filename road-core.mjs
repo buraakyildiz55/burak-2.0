@@ -277,3 +277,14 @@ export function recoveryPlan(payload,current,uid){
  for(const x of ledger.values()){if(x.positionId&&!positions.has(x.positionId))fail();if(x.reverses&&ledger.get(x.reverses)?.reversedBy!==x.id)fail();if(x.reversedBy&&ledger.get(x.reversedBy)?.reverses!==x.id)fail();}
  return {entries,counts:report.counts,exportedAt:report.exportedAt};
 }
+
+export function itemTag(input){
+ const tag=String(input||"").trim().toUpperCase().replace(/\s+/g,"_");
+ if(!/^[A-Z0-9_:-]{1,160}$/.test(tag))throw Error("Bitte einen Itemnamen oder exakten Item-Tag eingeben.");
+ return tag;
+}
+export function coflBins(payload,tag,now=Date.now()){
+ if(!Array.isArray(payload))throw Error("Unerwartete SkyCofl-Antwort.");
+ const entries=payload.filter(a=>a&&a.tag===tag&&a.bin===true&&typeof a.uuid==="string"&&/^[a-f0-9-]{32,36}$/i.test(a.uuid)&&Number.isSafeInteger(a.startingBid)&&a.startingBid>0&&Number.isSafeInteger(a.count)&&a.count>0&&typeof a.end==="string"&&Date.parse(a.end)>now&&typeof a.itemName==="string").map(a=>({uuid:a.uuid,name:a.itemName,price:a.startingBid,count:a.count,tier:typeof a.tier==="string"?a.tier:"unbekannt",reforge:typeof a.reforge==="string"?a.reforge:"unbekannt",end:a.end})).sort((a,b)=>a.price-b.price).slice(0,10);
+ return {tag,receivedAt:now,entries};
+}

@@ -5,3 +5,5 @@
 
 /* Release candidate: small-screen readability and keyboard access. */
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #7ee9bc;outline-offset:3px}input,textarea,select{font-size:16px}nav button{min-height:44px}.card{overflow-wrap:anywhere}textarea[readonly]{min-height:220px}#chatpreview select{max-width:100%}@media(max-width:480px){main{padding:14px 12px 110px}.card{padding:13px}.grid{gap:8px}.grid .card{padding:12px}nav{justify-content:flex-start}header h1{font-size:19px}}
+
+form details.card{background:#101914;margin:8px 0 12px;padding:12px}details.card>summary{padding:4px 0;overflow-wrap:anywhere}details.card[open]>summary{margin-bottom:12px}
