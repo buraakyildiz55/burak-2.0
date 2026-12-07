@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -41,3 +41,9 @@ assert.throws(()=>electionSummary({success:false}));assert.equal(accountFields({
 const budget={reserve:"100",auction:"200",bazaar:"300",craft:"0",passive:"0",active:"0",investment:"0"};
 assert.equal(capitalPlan(budget,1000).remaining,400);assert.equal(capitalPlan(budget,500).overallocated,true);assert.equal(capitalPlan(budget,null).remaining,null);assert.equal(capitalPlan({...budget,auction:""},1000).remaining,null);
 const modeled=tradeModel({quantity:"10",unitCost:"100",unitSale:"150",fee:"2",extra:"20",hours:"2"});assert.equal(modeled.profit,450);assert.equal(modeled.perHour,225);assert.throws(()=>tradeModel({quantity:"1",unitCost:"10",unitSale:"20",fee:"",extra:"0",hours:"1"}));
+
+const flip=flipFinder(market,{budget:"10000",perItem:"1000",fee:"1",volumeShare:"10"},marketNow)[0];assert.equal(flip.qty,7);assert.throws(()=>flipFinder(market,{budget:"10000",perItem:"1000",fee:"1",volumeShare:"10"},marketNow+300001));
+const p0={...newPosition({title:"Test",cost:"100",quantity:"3",market:"bazaar"},"2026-12-07"),id:"p"};
+const s1=positionSale(p0,{quantity:"1",revenue:"50",fees:"1"},"2026-12-07");assert.equal(s1.ledger.cost,33);assert.equal(s1.position.remainingCost,67);
+const s2=positionSale({...p0,...s1.position},{quantity:"2",revenue:"100",fees:"2"},"2026-12-07");assert.equal(s2.ledger.cost,67);assert.equal(s2.position.remainingCost,0);assert.equal(s2.position.status,"closed");assert.throws(()=>positionSale({...p0,...s2.position},{quantity:"1",revenue:"50",fees:"0"},"2026-12-07"));
+const st=incomeStats([s1.ledger,s2.ledger],[{date:"2026-12-07",minutes:60}],"2026-12-01","2026-12-31");assert.equal(st.profit,47);assert.equal(st.perHour,47);
