@@ -15,3 +15,6 @@ Optional purpose/steps/finish/minutes in plan schema, backward-compatible with o
 
 ## 0.2.0-dev.2
 Expanded read-only guide with explicit cadence and open-position lifecycle, example day, and two linked genuine 2022 community screenshots (not verified as current UI; externally hosted, no-referrer, may fail to load). Task-specific fallback checklists, optional persisted step checkmarks (separate from completion), and previous-day waiting tasks visible. Open positions and order partial fills still require manual bookkeeping; no automatic game operations or notifications. Existing data are not migrated or deleted. Test UI with mocked data; real cloud writes require user acceptance.
+
+## 0.2.0-dev.3
+Fix checklist progress display while a checkbox is focused. Update the count immediately, reconcile displayed checkmarks from task snapshots without replacing active form inputs, and test check/uncheck without reloading. Practical acceptance remains pending.
