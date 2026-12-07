@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -18,4 +18,9 @@ assert.deepEqual(parsePlan(JSON.stringify(p),p.date),validatePlan(p,p.date));
 assert.deepEqual(parsePlan('```json\n'+JSON.stringify(p)+'\n```',p.date),validatePlan(p,p.date));
 assert.throws(()=>parsePlan("   ",p.date),/Bitte zuerst/);
 assert.throws(()=>parsePlan('{"date":',p.date),/unvollständig/);
+const d=p.date, old=[{id:d+"_finished",date:d,chat:6,title:"Kontostand",done:true},{id:d+"_old",date:d,chat:1,title:"Alter Marktcheck",done:false},{id:d+"_reuse",date:d,chat:2,title:"Bazaar prüfen",done:false},{id:"other",date:"2026-12-06",chat:1,title:"Alt",done:false}];
+const newTasks=[{id:"again",date:d,chat:6,title:"  KONTOSTAND ",prompt:"check"},{id:"bz",date:d,chat:2,title:"Bazaar prüfen",prompt:"new"},{id:"bz2",date:d,chat:2,title:"bazaar prüfen",prompt:"duplicate"},{id:"new",date:d,chat:4,title:"Farming",prompt:"go"}];
+const patch=new Map(reconcilePlan(newTasks,old,d).map(x=>[x.id,x.value]));
+assert.equal(patch.get(d+"_old").archived,true);assert.equal(patch.get(d+"_reuse").prompt,"new");assert.equal(patch.has(d+"_again"),false);assert.equal(patch.has(d+"_bz2"),false);assert.equal(patch.has(d+"_finished"),false);assert.equal(patch.has("other"),false);assert.equal(patch.get(d+"_new").done,false);
+assert.throws(()=>reconcilePlan([{id:"finished",date:d,chat:1,title:"Different",prompt:"x"}],old,d),/erledigte Aufgaben-ID/);
 console.log("Road core tests passed");

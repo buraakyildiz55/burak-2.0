@@ -6,3 +6,6 @@ Before production: run CI, test authenticated read/write and denied unauthentica
 Added manually requested public Bazaar data, task archive, and validation of confirmed ledger amounts. Browser smoke tests use the real Firebase SDK in Chromium and WebKit without signing in. Live Firebase authentication/read/write and cross-device tests remain manual. Player data must be fetched only in compliance with provider policies, not continuously polled or tracked. No API credentials for player data have been provisioned. Browser CORS for Bazaar must be confirmed in preview.
 
 Preview cache namespace is scoped to the app path; the existing BURAK 2.0 service worker cache is not deleted. Preview does not read or migrate the old personal IndexedDB.
+
+## dev.4
+Reimport is a full replacement of open tasks for the selected date, after confirmation and when the task snapshot is synchronized. Omitted open tasks and duplicate normalized titles in the same chat are archived, not deleted. Completed tasks remain stored. Existing task identifiers and completion status are retained where appropriate. Different wording cannot be reliably recognized as semantic duplication; Chat 00 receives current tasks and must avoid repeating completed work. Concurrent imports from two devices are not supported.
