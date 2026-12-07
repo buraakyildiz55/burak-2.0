@@ -18,3 +18,6 @@ Expanded read-only guide with explicit cadence and open-position lifecycle, exam
 
 ## 0.2.0-dev.3
 Fix checklist progress display while a checkbox is focused. Update the count immediately, reconcile displayed checkmarks from task snapshots without replacing active form inputs, and test check/uncheck without reloading. Practical acceptance remains pending.
+
+## 0.2.0-dev.4
+User accepted checklist immediate progress and persistence, and guide provisionally on 2026-12-07. Added separate personal notes tab with individual settings/note_<uuid> records, edit, archive and restore, existing UID-scoped sync and JSON backup, no automatic inclusion in prompts or financial records. No schema migration or new collection required. Live cloud write acceptance pending. Next milestone V0.3 account and market data.
