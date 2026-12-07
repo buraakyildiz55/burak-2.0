@@ -17,3 +17,6 @@ jobs:
       - run: node --input-type=module --check < road.js
       - run: node --check sw.js
       - run: node tests/road.test.mjs
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/road-browser.cjs

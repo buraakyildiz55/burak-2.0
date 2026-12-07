@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -9,4 +9,9 @@ const p={date:"2026-12-07",tasks:[{id:"one",chat:1,title:"AH",prompt:"check"}]};
 assert.equal(validatePlan(p,p.date)[0].chat,1);assert.throws(()=>validatePlan({...p,tasks:[...p.tasks,...p.tasks]},p.date));assert.throws(()=>validatePlan(p,"2026-12-08"));
 assert.match(prompt(0,"Purse unbekannt","","2026-12-07"),/JSON-Tagesplan/);
 assert.throws(()=>validChatLink("javascript:alert(1)"));assert.equal(validChatLink("https://chatgpt.com/c/abc"),"https://chatgpt.com/c/abc");
+assert.throws(()=>ledgerRow({kind:"trade",title:"A",cost:"",revenue:"20"},"2026-12-07"));
+assert.equal(net(ledgerRow({kind:"trade",title:"A",cost:"100",revenue:"130",fees:"5"},"2026-12-07")),25);
+assert.throws(()=>ledgerRow({kind:"income",title:"A",cost:"1",revenue:"20"},"2026-12-07"));
+assert.equal(bazaarRows({success:true,lastUpdated:1,products:{TEST:{quick_status:{buyPrice:10,sellPrice:8,buyMovingWeek:3,sellMovingWeek:4}}}},"test")[0].buy,10);
+assert.throws(()=>bazaarRows({success:false}));
 console.log("Road core tests passed");
