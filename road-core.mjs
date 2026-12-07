@@ -168,3 +168,16 @@ export function productionJob(v,now=Date.now()){
  if(!title||title.length>160||!slots||cost===null||v.hours===""||!Number.isFinite(hours)||hours<=0||hours>8760)throw Error("Produkt, belegte Slots, Kosten und Reststunden prüfen.");
  return {title,slots,cost,hours,readyAt:now+Math.round(hours*3600000),status:"running"};
 }
+
+export function setupPlan(v){
+ const title=String(v.title||"").trim(),requirements=String(v.requirements||"").trim(),equipment=String(v.equipment||"").trim(),status=String(v.status||""),capital=amount(v.capital),recoverable=amount(v.recoverable),prep=Number(v.prep),baseline=amount(v.baseline),target=amount(v.target),budget=amount(v.budget);
+ if(!title||title.length>160||!requirements||!equipment||requirements.length>4000||equipment.length>8000||!["unknown","missing","ready"].includes(status)||[capital,recoverable,baseline,target,budget].some(x=>x===null)||recoverable>capital||v.prep===""||!Number.isFinite(prep)||prep<0||prep>87600)throw Error("Setup, Voraussetzungen, Kosten, Budget und Nettoraten vollständig angeben.");
+ const delta=target-baseline,loss=capital-recoverable,opportunityCost=prep*baseline,breakEven=delta>0?(loss+opportunityCost)/delta:null;
+ return {title,requirements,equipment,status,capital,recoverable,prep,baseline,target,budget,delta,loss,opportunityCost,breakEven,withinBudget:capital<=budget};
+}
+export function dueChecks(tasks,settings,now=Date.now()){
+ const out=[];
+ for(const t of tasks)if(!t.done&&!t.archived&&Number.isFinite(t.waitUntil)&&t.waitUntil>0&&t.waitUntil<=now)out.push({kind:"task",id:t.id,title:t.title,at:t.waitUntil});
+ for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt<=now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
+ return out.sort((a,b)=>a.at-b.at);
+}
