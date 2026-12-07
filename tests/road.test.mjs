@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel,flipFinder,newPosition,positionSale,incomeStats,localPlan,methodScenario,investmentScenario,productionJob} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -50,3 +50,9 @@ const st=incomeStats([s1.ledger,s2.ledger],[{date:"2026-12-07",minutes:60}],"202
 
 const lp=localPlan({minutes:"15",balance:{},positions:[],tasks:[]},"2026-12-07");assert.equal(lp.tasks[0].id,"local_balance");assert.ok(lp.tasks.reduce((n,t)=>n+t.minutes,0)<=15);assert.doesNotThrow(()=>validatePlan(lp,"2026-12-07"));assert.throws(()=>localPlan({minutes:"0"},"2026-12-07"));
 const lp2=localPlan({minutes:"15",tasks:[{id:"2026-12-07_local_balance",date:"2026-12-07",done:true}]},"2026-12-07");assert.ok(!lp2.tasks.some(t=>t.id==="local_balance"));
+
+const ms=methodScenario({title:"Test",type:"minion",capital:"1000",recoverable:"600",revenue:"200",cost:"30",fees:"10",hours:"24",activeMinutes:"15"});
+assert.equal(ms.profit,160);assert.equal(ms.netPerDay,160);assert.equal(ms.netPerActiveHour,640);assert.equal(ms.paybackDays,6.25);assert.equal(ms.lossRecoveryDays,2.5);
+assert.throws(()=>methodScenario({...ms,activeMinutes:1441}));assert.equal(methodScenario({...ms,revenue:0}).paybackDays,null);
+const inv=investmentScenario({title:"Test",quantity:"2",cost:"1000",target:"1250",fees:"50",days:"10",thesis:"Test",exit:"Exit"});assert.equal(inv.profit,200);assert.equal(inv.perDay,20);assert.throws(()=>investmentScenario({...inv,exit:""}));
+assert.equal(productionJob({title:"Test",slots:"2",cost:"100",hours:"1.5"},0).readyAt,5400000);
