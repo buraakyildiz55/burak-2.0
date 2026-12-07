@@ -8,7 +8,7 @@ async function signedInSmoke(browser,url){
  if(name==="firebase-app.js")body="export const initializeApp=x=>x;";
  else if(name==="firebase-auth.js")body="export const getAuth=()=>({});export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb({uid:'test-only'}));export const signInWithEmailAndPassword=async()=>{};export const signOut=async()=>{};";
  else if(name==="firebase-firestore.js")body=`
- const state={tasks:[{id:"sample",date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()),title:"Bazaar-Test",chat:2,prompt:"Prüfe die Order",purpose:"Kapital prüfen",steps:["Order prüfen"],finish:"Ergebnis erfasst",minutes:10}],ledger:[],settings:[],positions:[]};
+ const state={tasks:[{id:"sample",date:new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()),title:"Bazaar-Test",chat:2,prompt:"Prüfe die Order",purpose:"Kapital prüfen",steps:["Order prüfen","Preis prüfen"],finish:"Ergebnis erfasst",minutes:10}],ledger:[],settings:[],positions:[]};
  const watchers={};
  export const initializeFirestore=()=>({}),persistentLocalCache=()=>({}),persistentMultipleTabManager=()=>({});
  export const collection=(db,...p)=>p.at(-1),doc=(db,...p)=>({c:p.at(-2),id:p.at(-1)}),serverTimestamp=()=>Date.now();
@@ -22,7 +22,7 @@ async function signedInSmoke(browser,url){
  });
  await page.goto(url);await page.getByText("Bazaar-Test",{exact:true}).waitFor();
  await page.getByText(/Was muss ich machen\?/ ).click();
- await page.getByText("Kapital prüfen",{exact:false}).waitFor();await page.locator("[data-step-task]").check();assert.equal(await page.locator("[data-step-task]").isChecked(),true);
+ await page.getByText("Kapital prüfen",{exact:false}).waitFor();const checks=page.locator("[data-step-task]");const summary=page.locator("[data-task-help] > summary");await checks.nth(0).focus();await checks.nth(0).check();await page.waitForFunction(()=>document.querySelector("[data-task-help] > summary").textContent.includes("1/2 Schritte"));assert.equal(await checks.nth(0).isChecked(),true);assert.equal(await page.locator("[data-task-help]").getAttribute("open"),"");await checks.nth(1).check();await page.waitForFunction(()=>document.querySelector("[data-task-help] > summary").textContent.includes("2/2 Schritte"));await checks.nth(0).uncheck();await page.waitForFunction(()=>document.querySelector("[data-task-help] > summary").textContent.includes("1/2 Schritte"));assert.equal(await checks.nth(1).isChecked(),true);
  await page.getByText("Ergebnis / Übergabe",{exact:true}).click();
  await page.getByRole("textbox",{name:"Nur tatsächliche Ergebnisse oder offene Fragen"}).fill("550 gekauft");
  await page.getByRole("button",{name:"Ergebnis speichern"}).click();
