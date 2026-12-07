@@ -257,7 +257,12 @@ export function recoveryPlan(payload,current,uid){
   if(c==="positions"){if(!str(v.title)||!isDate(v.date)||!["open","closed"].includes(v.status)||!nonneg(v.cost))fail();if(v.remainingQuantity!=null&&(!nonneg(v.quantity)||v.quantity===0||!nonneg(v.remainingQuantity)||v.remainingQuantity>v.quantity||!nonneg(v.remainingCost)||v.remainingCost>v.cost||((v.remainingQuantity===0)!==(v.status==="closed"))||v.remainingQuantity===0&&v.remainingCost!==0))fail();}
   if(c==="settings"){
    if(id==="balance"||v.kind==="balanceSnapshot"){if(!isTime(v.asOf)||![v.purse,v.bank,v.bound,v.networth].every(optCoin))fail();balanceSnapshot(v);}
-   else if(id==="account"){if(!obj(v.metrics)||Object.values(v.metrics).some(x=>!optCoin(x))||!str(v.notes??"",50000)||!isTime(v.asOf)||v.details!=null&&(!obj(v.details)||Object.values(v.details).some(x=>!str(x,8000))))fail();}
+   else if(id==="account"){
+    const allowed=Object.keys(accountFields({}));
+    if(!obj(v.metrics)||Object.entries(v.metrics).some(([k,x])=>!allowed.includes(k)||!optCoin(x))||!str(v.notes??"",50000)||v.asOf!=null&&!isTime(v.asOf)||v.details!=null&&(!obj(v.details)||Object.values(v.details).some(x=>!str(x,8000))))fail();
+    if(v.metricSources!=null&&(!obj(v.metricSources)||Object.entries(v.metricSources).some(([k,x])=>!allowed.includes(k)||x!==null&&(!obj(x)||!["manuell","Ingame","SkyCrypt","Hypixel"].includes(x.source)||x.asOf!==null&&!isTime(x.asOf)))))fail();
+    if(!isTime(v.asOf)&&!Object.entries(v.metrics).some(([k,x])=>x!=null&&isTime(v.metricSources?.[k]?.asOf)))fail();
+   }
    else if(id==="capital"){if(!obj(v.budgets)||!optCoin(v.reserve)||Object.values(v.budgets).some(x=>!optCoin(x)))fail();}
    else if(id==="strategy"){if(!str(v.notes??"",50000)||!(str(v.hours??"",30)||nonneg(v.hours)))fail();}
    else if(id==="links"){for(let i=0;i<7;i++)validChatLink(v["chat"+i]);}
