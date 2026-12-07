@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields} from "../road-core.mjs";
+import {START,TARGET,day,amount,net,total,validatePlan,prompt,validChatLink,ledgerRow,bazaarRows,parsePlan,reconcilePlan,taskStatus,waitUntil,taskExplanation,stepProgress,visibleTasks,marketCandidates,electionSummary,accountFields,CAPITAL_BUCKETS,capitalPlan,tradeModel} from "../road-core.mjs";
 assert.equal(START,800e6);assert.equal(TARGET,50e9);
 assert.equal(day(new Date("2026-12-07T23:30:00Z")),"2026-12-08");
 assert.equal(amount(""),null);assert.equal(amount("0"),0);assert.throws(()=>amount("-1"));assert.throws(()=>amount("1.2"));
@@ -37,3 +37,7 @@ const candidate=marketCandidates(market,"TEST",1,marketNow)[0];assert.equal(cand
 assert.equal(marketCandidates(market,"",null,marketNow)[0].profit,null);assert.equal(marketCandidates(market,"",1,marketNow+300001)[0].profit,null);assert.throws(()=>marketCandidates(market,"",100,marketNow));
 assert.deepEqual(electionSummary({success:true,lastUpdated:marketNow,mayor:{name:"Test",perks:[{name:"Perk",description:"Desc"}]}}),{name:"Test",perks:[{name:"Perk",description:"Desc"}],asOf:marketNow});
 assert.throws(()=>electionSummary({success:false}));assert.equal(accountFields({level:"281",minionSlots:"0"}).level,281);assert.equal(accountFields({level:"281",minionSlots:"0"}).minionSlots,0);assert.equal(accountFields({}).level,null);
+
+const budget={reserve:"100",auction:"200",bazaar:"300",craft:"0",passive:"0",active:"0",investment:"0"};
+assert.equal(capitalPlan(budget,1000).remaining,400);assert.equal(capitalPlan(budget,500).overallocated,true);assert.equal(capitalPlan(budget,null).remaining,null);assert.equal(capitalPlan({...budget,auction:""},1000).remaining,null);
+const modeled=tradeModel({quantity:"10",unitCost:"100",unitSale:"150",fee:"2",extra:"20",hours:"2"});assert.equal(modeled.profit,450);assert.equal(modeled.perHour,225);assert.throws(()=>tradeModel({quantity:"1",unitCost:"10",unitSale:"20",fee:"",extra:"0",hours:"1"}));
