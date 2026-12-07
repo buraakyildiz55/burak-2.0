@@ -203,3 +203,26 @@ export function upcomingChecks(tasks,settings,now=Date.now()){
  for(const x of settings)if(!x.archived&&x.kind==="production"&&x.status==="running"&&Number.isFinite(x.readyAt)&&x.readyAt>now)out.push({kind:"production",id:x.id,title:x.title,at:x.readyAt});
  return out.sort((a,b)=>a.at-b.at);
 }
+
+export function auctionSample(payload,query,now=Date.now()){
+ const q=String(query||"").trim().toLowerCase();
+ if(!q||q.length>100)throw Error("Itemname eingeben (1–100 Zeichen).");
+ if(!payload?.success||!Number.isSafeInteger(payload.page)||payload.page<0||!Number.isSafeInteger(payload.totalPages)||payload.totalPages<=payload.page||!Number.isFinite(payload.lastUpdated)||payload.lastUpdated<=0||!Array.isArray(payload.auctions))throw Error("Ungültige AH-Antwort.");
+ const entries=payload.auctions.filter(a=>a.bin===true&&a.claimed!==true&&Number.isFinite(a.end)&&a.end>now&&typeof a.item_name==="string"&&a.item_name.toLowerCase().includes(q)&&Number.isSafeInteger(a.starting_bid)&&a.starting_bid>0).map(a=>({name:a.item_name,tier:typeof a.tier==="string"?a.tier:"unbekannt",lore:typeof a.item_lore==="string"?a.item_lore.slice(0,2500):"",price:a.starting_bid,end:a.end})).sort((a,b)=>a.price-b.price);
+ return {page:payload.page,totalPages:payload.totalPages,asOf:payload.lastUpdated,stale:now-payload.lastUpdated>300000||payload.lastUpdated-now>60000,matches:entries.length,entries:entries.slice(0,30)};
+}
+export function bazaarObservation(payload,id,now=Date.now()){
+ const key=String(id||"").trim().toUpperCase();
+ if(!/^[A-Z0-9_:-]{1,160}$/.test(key)||!payload?.success||!Number.isFinite(payload.lastUpdated)||payload.lastUpdated<=0||now-payload.lastUpdated>300000||payload.lastUpdated-now>60000)throw Error("Exakte Item-ID und aktuelle Bazaar-Daten erforderlich.");
+ const p=Object.hasOwn(payload.products||{},key)?payload.products[key]:null,x=p?.quick_status;
+ if(!x||![x.buyPrice,x.sellPrice,x.buyMovingWeek,x.sellMovingWeek].every(Number.isFinite)||x.buyPrice<=0||x.sellPrice<=0||x.buyMovingWeek<0||x.sellMovingWeek<0)throw Error("Keine vollständigen Daten für diese Item-ID.");
+ return {kind:"marketObservation",item:key,asOf:payload.lastUpdated,instantBuy:x.buyPrice,instantSell:x.sellPrice,buyWeek:x.buyMovingWeek,sellWeek:x.sellMovingWeek};
+}
+export function observationSeries(settings,id){
+ return settings.filter(x=>x.kind==="marketObservation"&&x.item===id&&Number.isFinite(x.asOf)&&Number.isFinite(x.instantBuy)&&x.instantBuy>0&&Number.isFinite(x.instantSell)&&x.instantSell>0).sort((a,b)=>b.asOf-a.asOf);
+}
+export function ledgerReversal(entry,date){
+ if(!entry||entry.status!=="confirmed"||entry.positionId||entry.reverses||entry.reversedBy||!["trade","income","expense"].includes(entry.kind)||!entry.id||!Number.isSafeInteger(net(entry)))throw Error("Buchung kann nicht separat storniert werden.");
+ const delta=-net(entry);
+ return {kind:delta>=0?"income":"expense",title:"Storno: "+String(entry.title).slice(0,190),date,cost:delta<0?-delta:0,revenue:delta>=0?delta:0,fees:0,status:"confirmed",category:entry.category||"unclassified",reverses:entry.id};
+}

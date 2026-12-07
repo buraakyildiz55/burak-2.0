@@ -44,3 +44,6 @@ CI retry: GitHub Actions run #47 failed before job creation (startup_failure); A
 
 ## 0.9.0-dev.1 (bundled 0.8/0.9 candidate)
 V0.7 exact parent 2a1262e: user-confirmed Windows Node core tests and installed Chrome smoke tests passed; WebKit installation incomplete; GitHub startup/queue failure. Added upcoming checks, atomic balance snapshots, separate manually confirmed networth, history, and local read-only backup structure validation plus cache/pending export labels. No automatic restore, push, secure AI or automatic account import. All new code requires cumulative browser testing; no production publish yet. Use a single development commit to avoid intermediate CI runs.
+
+## 0.9.1-dev.1
+V0.9.0 installed and UI accepted; cumulative CI #49 passed. Added single-page manual public AH BIN samples (not global lowest BIN or comparable sale prices), manual Bazaar observations with timestamps, and transactional standalone ledger reversal (linked position sales excluded; original date retained). Hosted AI requires approved access; Hypixel authenticated profile access requires a securely held application key; no new paid service. No backup restoration or background notifications. Test mock APIs and transaction; actual cloud acceptance pending.
